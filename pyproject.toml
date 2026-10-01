@@ -1,0 +1,36 @@
+[project]
+name = "call-me-maybe"
+version = "0.1.0"
+description = "Natural language to typed function calls via constrained decoding."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pydantic>=2",
+    # TODO (step 0): make llm_sdk installable by `uv sync` alone.
+    # Look inside the provided llm_sdk/ directory:
+    # - if it ships its own pyproject.toml, add its package name here and
+    #   declare it as a local path source in [tool.uv.sources] below;
+    # - otherwise, add here the runtime dependencies the SDK itself needs.
+    # Your own code must never import those libraries directly.
+]
+
+[dependency-groups]
+dev = [
+    "flake8",
+    "mypy",
+    "pytest",
+]
+
+# [tool.uv.sources]
+# <sdk-package-name> = { path = "llm_sdk" }
+
+[tool.mypy]
+python_version = "3.10"
+plugins = ["pydantic.mypy"]
+exclude = ["^llm_sdk/", "^\\.venv/"]
+
+[[tool.mypy.overrides]]
+module = ["llm_sdk", "llm_sdk.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
