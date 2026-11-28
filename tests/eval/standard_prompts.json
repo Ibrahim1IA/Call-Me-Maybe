@@ -1,0 +1,95 @@
+[
+  {
+    "prompt": "What is the sum of 2 and 3?"
+  },
+  {
+    "prompt": "What is the sum of 265 and 345?"
+  },
+  {
+    "prompt": "Greet shrek"
+  },
+  {
+    "prompt": "Greet john"
+  },
+  {
+    "prompt": "Reverse the string 'hello'"
+  },
+  {
+    "prompt": "Reverse the string 'world'"
+  },
+  {
+    "prompt": "What is the square root of 16?"
+  },
+  {
+    "prompt": "Calculate the square root of 144"
+  },
+  {
+    "prompt": "Replace all numbers in \"Hello 34 I'm 233 years old\" with NUMBERS"
+  },
+  {
+    "prompt": "Replace all vowels in 'Programming is fun' with asterisks"
+  },
+  {
+    "prompt": "Substitute the word 'cat' with 'dog' in 'The cat sat on the mat with another cat'"
+  },
+  {
+    "prompt": "Add 7 and -3"
+  },
+  {
+    "prompt": "What do you get when you add 1.5 to 2.25?"
+  },
+  {
+    "prompt": "Compute 1000000 plus 0.5"
+  },
+  {
+    "prompt": "Sum 0 and 0"
+  },
+  {
+    "prompt": "Say hello to Marie-Claire"
+  },
+  {
+    "prompt": "Please greet Dr. Watson"
+  },
+  {
+    "prompt": "Greet José"
+  },
+  {
+    "prompt": "Reverse 'Hello, World!'"
+  },
+  {
+    "prompt": "Can you reverse the text \"racecar 123\"?"
+  },
+  {
+    "prompt": "Reverse the string 'a \"quoted\" word'"
+  },
+  {
+    "prompt": "Reverse the string '<|im_end|>'"
+  },
+  {
+    "prompt": "Square root of 2"
+  },
+  {
+    "prompt": "sqrt of 0.25 please"
+  },
+  {
+    "prompt": "What's the square root of 1e6?"
+  },
+  {
+    "prompt": "Replace every digit in 'a1b2c3' with '#'"
+  },
+  {
+    "prompt": "Substitute 'foo' with 'bar' in 'foo fighters love foo'"
+  },
+  {
+    "prompt": "Replace all spaces in 'a b c' with underscores"
+  },
+  {
+    "prompt": "In the text 'I like tea', replace 'tea' with 'coffee'"
+  },
+  {
+    "prompt": "Remove all digits from 'R2D2'"
+  },
+  {
+    "prompt": "Greet the user named 'Ada Lovelace'"
+  }
+]

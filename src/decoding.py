@@ -1,13 +1,14 @@
 """Constrained decoding: masking, then the generation loop."""
 
-from typing import TypeAlias, cast
+from collections import OrderedDict
+from typing import Any, TypeAlias, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, PrivateAttr
 
 from .constraints.grammar import SequenceGrammar
-from .constraints.pieces import NameChoice, StringPiece
+from .constraints.pieces import StringPiece
 from .errors import GenerationError
 from .llm.backend import Logits, LogitsBackend
 from .llm.vocabulary import Vocabulary
@@ -49,91 +50,113 @@ def apply_mask(logits: Logits, mask: Mask) -> Logits:
 class MaskComputer(BaseModel):
     """Compute, for a grammar state, the mask of allowed tokens.
 
-    Start without any cache: test every non-excluded id. Measure the
-    time of allowed_mask against the time of one model call (step 1);
-    add a cache keyed on the grammar state only if the mask weighs
-    (guide, phase 6).
+    Three optimizations keep masking far below the cost of a model call
+    on a 152k-token vocabulary; each one gives exactly the mask of the
+    reference definition (every usable token whose whole text the
+    grammar accepts):
+
+    - inside a JSON string, a token without quote, backslash or control
+      character is accepted iff it fits in the remaining length: that
+      test is one vectorized numpy expression. Only the few tokens that
+      contain a quote or a backslash go through the grammar;
+    - elsewhere, tokens are grouped by first character: a group whose
+      first character the grammar refuses is skipped as a whole;
+    - those masks are cached per grammar state (LRU). The selection
+      grammar and the arguments grammar of a function go through the
+      same states for every prompt, so most of them are computed once.
 
     Attributes:
         vocab: The precomputed vocabulary.
+        cache_size: Maximum number of cached masks (one mask is
+            vocab.size bytes).
     """
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     vocab: Vocabulary
+    cache_size: int = 256
+
+    _lengths: NDArray[np.int64] = PrivateAttr()
+    _plain: Mask = PrivateAttr()
+    _delimiter_ids: tuple[int, ...] = PrivateAttr()
+    _groups: dict[str, tuple[int, ...]] = PrivateAttr()
+    _cache: "OrderedDict[SequenceGrammar, Mask]" = PrivateAttr()
+
+    def model_post_init(self, context: Any, /) -> None:
+        """Precompute the per-token tables used by every mask."""
+        size = self.vocab.size
+        lengths = np.zeros(size, dtype=np.int64)
+        plain = np.zeros(size, dtype=np.bool_)
+        delimiter_ids: list[int] = []
+        groups: dict[str, list[int]] = {}
+        for token_id, text in enumerate(self.vocab.token_text):
+            if not text:
+                continue
+            lengths[token_id] = len(text)
+            groups.setdefault(text[0], []).append(token_id)
+            if '"' in text or "\\" in text:
+                delimiter_ids.append(token_id)
+            elif min(text) >= " ":
+                plain[token_id] = True
+        self._lengths = lengths
+        self._plain = plain
+        self._delimiter_ids = tuple(delimiter_ids)
+        self._groups = {
+            char: tuple(ids) for char, ids in groups.items()
+        }
+        self._cache = OrderedDict()
 
     def allowed_mask(self, grammar: SequenceGrammar) -> Mask:
         """Return the mask of tokens whose whole text the grammar accepts.
-
-        Most generation steps happen inside a JSON string or while typing
-        a function name. For those two pieces, a direct check avoids
-        constructing one pydantic model per character and per token,
-        which dominates the masking time on a 152k-token vocabulary.
-        Tokens that may cross a piece boundary (a quote or a backslash)
-        still go through the generic grammar transition.
 
         Args:
             grammar: Current grammar state.
 
         Returns:
-            A boolean array of length vocab.size.
+            A read-only boolean array of length vocab.size.
         """
         piece = grammar.pieces[grammar.index]
         if isinstance(piece, StringPiece) and piece.phase == "inside":
             return self._inside_string_mask(grammar, piece)
-        if isinstance(piece, NameChoice):
-            return self._name_choice_mask(grammar, piece)
-        return self._generic_mask(grammar)
+        cached = self._cache.get(grammar)
+        if cached is not None:
+            self._cache.move_to_end(grammar)
+            return cached
+        mask = self._grouped_mask(grammar)
+        mask.flags.writeable = False
+        self._cache[grammar] = mask
+        if len(self._cache) > self.cache_size:
+            self._cache.popitem(last=False)
+        return mask
 
     def _inside_string_mask(
         self, grammar: SequenceGrammar, piece: StringPiece
     ) -> Mask:
-        """Mask tokens that continue a JSON string without closing it."""
-        mask = np.zeros(self.vocab.size, dtype=np.bool_)
+        """Mask tokens that continue (or close) the current JSON string."""
         remaining = piece.max_chars - piece.length
-        for token_id, text in enumerate(self.vocab.token_text):
-            if not text:
-                continue
-            if '"' in text or "\\" in text:
-                mask[token_id] = grammar.advance_text(text) is not None
-            elif len(text) <= remaining and min(text) >= " ":
+        mask = self._plain & (self._lengths <= remaining)
+        for token_id in self._delimiter_ids:
+            text = self.vocab.token_text[token_id]
+            if text is not None and grammar.advance_text(text) is not None:
                 mask[token_id] = True
         return mask
 
-    def _name_choice_mask(
-        self, grammar: SequenceGrammar, piece: NameChoice
-    ) -> Mask:
-        """Mask tokens whose text extends a candidate function name."""
-        prefixes = {
-            name[:length]
-            for name in piece.names
-            for length in range(len(name) + 1)
-        }
+    def _grouped_mask(self, grammar: SequenceGrammar) -> Mask:
+        """Test the tokens of every first character the grammar accepts."""
         mask = np.zeros(self.vocab.size, dtype=np.bool_)
-        for token_id, text in enumerate(self.vocab.token_text):
-            if not text:
+        for first_char, token_ids in self._groups.items():
+            after_first = grammar.advance_char(first_char)
+            if after_first is None:
                 continue
-            if '"' in text or "\\" in text:
-                mask[token_id] = grammar.advance_text(text) is not None
-            elif piece.typed + text in prefixes:
-                mask[token_id] = True
+            for token_id in token_ids:
+                text = self.vocab.token_text[token_id]
+                if text is None:
+                    continue
+                if len(text) == 1:
+                    mask[token_id] = True
+                elif after_first.advance_text(text[1:]) is not None:
+                    mask[token_id] = True
         return mask
-
-    def _generic_mask(self, grammar: SequenceGrammar) -> Mask:
-        """Test every token with the full grammar transition."""
-        mask = np.zeros(self.vocab.size, dtype=np.bool_)
-        for token_id, text in enumerate(self.vocab.token_text):
-            if not text:
-                continue
-            mask[token_id] = grammar.advance_text(text) is not None
-        return mask
-
-    def is_allowed(self, grammar: SequenceGrammar, token_id: int) -> bool:
-        """Test one token: feed its whole text to the grammar."""
-        text = self.vocab.text_of(token_id)
-        if not text:
-            return False
-        return grammar.advance_text(text) is not None
 
 
 class GenerationResult(BaseModel):

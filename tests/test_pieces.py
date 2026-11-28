@@ -178,3 +178,13 @@ def test_bounds_never_trap_a_piece() -> None:
                     f"{type(piece).__name__} trapped: {piece!r}"
                 )
             print(f"{type(piece).__name__} {piece!r} can reach completion")
+
+
+def test_number_exponent_is_bounded() -> None:
+    """At most two exponent digits: a number can never overflow to inf."""
+    piece = NumberPiece(max_chars=32)
+    two_digits = advance_text(piece, "1e99")
+    assert two_digits is not None and two_digits.is_complete()
+    assert two_digits.max_length() == 0
+    assert advance_text(piece, "1e999") is None
+    assert advance_text(piece, "-9.5E-12") is not None

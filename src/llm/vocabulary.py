@@ -13,7 +13,7 @@ def byte_to_unicode() -> dict[int, str]:
 
     Each byte 0..255 maps to one printable character: printable bytes map
     to themselves, the others are shifted above 255 (hence "Ġ" for the
-    space). Understand the rule from GPT-2's encoder.py, then write it.
+    space). Same rule as GPT-2's encoder.py.
 
     Returns:
         A table with exactly 256 entries.

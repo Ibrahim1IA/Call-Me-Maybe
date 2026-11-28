@@ -1,0 +1,47 @@
+[
+  {
+    "prompt": "Multiply 6 by 7"
+  },
+  {
+    "prompt": "What is 2.5 times 4?"
+  },
+  {
+    "prompt": "Is 42 an even number?"
+  },
+  {
+    "prompt": "Check if -7 is even"
+  },
+  {
+    "prompt": "Turn on dark mode"
+  },
+  {
+    "prompt": "Please disable the dark theme"
+  },
+  {
+    "prompt": "Send an email to bob@example.com with subject 'Hi' and body 'See you tomorrow'"
+  },
+  {
+    "prompt": "Email alice@site.org, subject: Report, body: The report is ready."
+  },
+  {
+    "prompt": "Convert 100 degrees Celsius to Fahrenheit"
+  },
+  {
+    "prompt": "How much is -40°C in Fahrenheit?"
+  },
+  {
+    "prompt": "Repeat 'ha' 3 times"
+  },
+  {
+    "prompt": "Write the word echo 5 times"
+  },
+  {
+    "prompt": "What's the weather like in Paris?"
+  },
+  {
+    "prompt": "Weather forecast for New York"
+  },
+  {
+    "prompt": "Is it raining in São Paulo right now?"
+  }
+]

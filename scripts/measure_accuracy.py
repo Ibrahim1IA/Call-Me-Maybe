@@ -1,9 +1,9 @@
-"""Step 8: compare a results file with expected calls.
+"""Compare a results file with expected calls.
 
 Run with: uv run python -m scripts.measure_accuracy EXPECTED RESULTS
 
-The expected file is a temporary validation file. It is not versioned
-and must not be copied into the prompting code.
+The evaluation sets live in tests/eval/. They are only read by this
+script: the prompting code never sees them.
 """
 
 import argparse

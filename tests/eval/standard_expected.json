@@ -1,0 +1,241 @@
+[
+  {
+    "prompt": "What is the sum of 2 and 3?",
+    "name": "fn_add_numbers",
+    "parameters": {
+      "a": 2.0,
+      "b": 3.0
+    }
+  },
+  {
+    "prompt": "What is the sum of 265 and 345?",
+    "name": "fn_add_numbers",
+    "parameters": {
+      "a": 265.0,
+      "b": 345.0
+    }
+  },
+  {
+    "prompt": "Greet shrek",
+    "name": "fn_greet",
+    "parameters": {
+      "name": "shrek"
+    }
+  },
+  {
+    "prompt": "Greet john",
+    "name": "fn_greet",
+    "parameters": {
+      "name": "john"
+    }
+  },
+  {
+    "prompt": "Reverse the string 'hello'",
+    "name": "fn_reverse_string",
+    "parameters": {
+      "s": "hello"
+    }
+  },
+  {
+    "prompt": "Reverse the string 'world'",
+    "name": "fn_reverse_string",
+    "parameters": {
+      "s": "world"
+    }
+  },
+  {
+    "prompt": "What is the square root of 16?",
+    "name": "fn_get_square_root",
+    "parameters": {
+      "a": 16.0
+    }
+  },
+  {
+    "prompt": "Calculate the square root of 144",
+    "name": "fn_get_square_root",
+    "parameters": {
+      "a": 144.0
+    }
+  },
+  {
+    "prompt": "Replace all numbers in \"Hello 34 I'm 233 years old\" with NUMBERS",
+    "name": "fn_substitute_string_with_regex",
+    "parameters": {
+      "source_string": "Hello 34 I'm 233 years old",
+      "regex": "\\d+",
+      "replacement": "NUMBERS"
+    }
+  },
+  {
+    "prompt": "Replace all vowels in 'Programming is fun' with asterisks",
+    "name": "fn_substitute_string_with_regex",
+    "parameters": {
+      "source_string": "Programming is fun",
+      "regex": "[aeiouAEIOU]",
+      "replacement": "*"
+    }
+  },
+  {
+    "prompt": "Substitute the word 'cat' with 'dog' in 'The cat sat on the mat with another cat'",
+    "name": "fn_substitute_string_with_regex",
+    "parameters": {
+      "source_string": "The cat sat on the mat with another cat",
+      "regex": "cat",
+      "replacement": "dog"
+    }
+  },
+  {
+    "prompt": "Add 7 and -3",
+    "name": "fn_add_numbers",
+    "parameters": {
+      "a": 7.0,
+      "b": -3.0
+    }
+  },
+  {
+    "prompt": "What do you get when you add 1.5 to 2.25?",
+    "name": "fn_add_numbers",
+    "parameters": {
+      "a": 1.5,
+      "b": 2.25
+    }
+  },
+  {
+    "prompt": "Compute 1000000 plus 0.5",
+    "name": "fn_add_numbers",
+    "parameters": {
+      "a": 1000000.0,
+      "b": 0.5
+    }
+  },
+  {
+    "prompt": "Sum 0 and 0",
+    "name": "fn_add_numbers",
+    "parameters": {
+      "a": 0.0,
+      "b": 0.0
+    }
+  },
+  {
+    "prompt": "Say hello to Marie-Claire",
+    "name": "fn_greet",
+    "parameters": {
+      "name": "Marie-Claire"
+    }
+  },
+  {
+    "prompt": "Please greet Dr. Watson",
+    "name": "fn_greet",
+    "parameters": {
+      "name": "Dr. Watson"
+    }
+  },
+  {
+    "prompt": "Greet José",
+    "name": "fn_greet",
+    "parameters": {
+      "name": "José"
+    }
+  },
+  {
+    "prompt": "Reverse 'Hello, World!'",
+    "name": "fn_reverse_string",
+    "parameters": {
+      "s": "Hello, World!"
+    }
+  },
+  {
+    "prompt": "Can you reverse the text \"racecar 123\"?",
+    "name": "fn_reverse_string",
+    "parameters": {
+      "s": "racecar 123"
+    }
+  },
+  {
+    "prompt": "Reverse the string 'a \"quoted\" word'",
+    "name": "fn_reverse_string",
+    "parameters": {
+      "s": "a \"quoted\" word"
+    }
+  },
+  {
+    "prompt": "Reverse the string '<|im_end|>'",
+    "name": "fn_reverse_string",
+    "parameters": {
+      "s": "<|im_end|>"
+    }
+  },
+  {
+    "prompt": "Square root of 2",
+    "name": "fn_get_square_root",
+    "parameters": {
+      "a": 2.0
+    }
+  },
+  {
+    "prompt": "sqrt of 0.25 please",
+    "name": "fn_get_square_root",
+    "parameters": {
+      "a": 0.25
+    }
+  },
+  {
+    "prompt": "What's the square root of 1e6?",
+    "name": "fn_get_square_root",
+    "parameters": {
+      "a": 1000000.0
+    }
+  },
+  {
+    "prompt": "Replace every digit in 'a1b2c3' with '#'",
+    "name": "fn_substitute_string_with_regex",
+    "parameters": {
+      "source_string": "a1b2c3",
+      "regex": "\\d+",
+      "replacement": "#"
+    }
+  },
+  {
+    "prompt": "Substitute 'foo' with 'bar' in 'foo fighters love foo'",
+    "name": "fn_substitute_string_with_regex",
+    "parameters": {
+      "source_string": "foo fighters love foo",
+      "regex": "foo",
+      "replacement": "bar"
+    }
+  },
+  {
+    "prompt": "Replace all spaces in 'a b c' with underscores",
+    "name": "fn_substitute_string_with_regex",
+    "parameters": {
+      "source_string": "a b c",
+      "regex": " ",
+      "replacement": "_"
+    }
+  },
+  {
+    "prompt": "In the text 'I like tea', replace 'tea' with 'coffee'",
+    "name": "fn_substitute_string_with_regex",
+    "parameters": {
+      "source_string": "I like tea",
+      "regex": "tea",
+      "replacement": "coffee"
+    }
+  },
+  {
+    "prompt": "Remove all digits from 'R2D2'",
+    "name": "fn_substitute_string_with_regex",
+    "parameters": {
+      "source_string": "R2D2",
+      "regex": "\\d+",
+      "replacement": ""
+    }
+  },
+  {
+    "prompt": "Greet the user named 'Ada Lovelace'",
+    "name": "fn_greet",
+    "parameters": {
+      "name": "Ada Lovelace"
+    }
+  }
+]

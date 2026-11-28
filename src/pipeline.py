@@ -3,6 +3,7 @@
 import sys
 import time
 from collections.abc import Sequence
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
@@ -13,15 +14,18 @@ from .constraints.grammar import (
     parse_arguments,
 )
 from .decoding import ConstrainedGenerator, MaskComputer
-from .errors import GenerationError
+from .errors import CallMeMaybeError, GenerationError
 from .llm.backend import LogitsBackend
 from .llm.sdk_backend import SdkBackend
 from .llm.vocabulary import Vocabulary
 from .models import ArgValue, FunctionCallResult, FunctionDefinition
 from .models import PromptItem
-from .normalization import normalize_arguments
-from .prompting import build_extraction_prompt, build_selection_prompt
-from pathlib import Path
+from .prompting import (
+    ChatPrompt,
+    build_extraction_prompt,
+    build_selection_prompt,
+    split_special_markers,
+)
 
 
 class PromptFailure(BaseModel):
@@ -79,8 +83,8 @@ class FunctionCallingPipeline(BaseModel):
     ) -> "FunctionCallingPipeline":
         """Load the model once, then build vocabulary, masker, generator.
 
-        Measure the logits size with one call on a short input: it also
-        warms the model up before the first prompt.
+        The logits size is measured with one call on a short input: it
+        also warms the model up before the first prompt.
 
         Args:
             config: Runtime configuration.
@@ -92,28 +96,40 @@ class FunctionCallingPipeline(BaseModel):
         Raises:
             ModelLoadError: The model or its vocabulary cannot be loaded.
         """
+        print(f"Loading model {config.model_name}...", file=sys.stderr)
         backend = SdkBackend.load(config.model_name)
-        print("Modèle chargé.", file=sys.stderr)
-        warmup_ids = backend.encode("warmup")
-        logits = backend.next_logits(warmup_ids)
-        logits_size = len(logits)
+        logits_size = len(backend.next_logits(backend.encode("warmup")))
+        vocab = Vocabulary.build(Path(backend.vocab_path()), logits_size)
         print(
-            f"Échauffement terminé. Taille des logits : {logits_size}.",
+            f"Vocabulary ready: {vocab.size} ids, "
+            f"{len(vocab.excluded_ids)} excluded.",
             file=sys.stderr,
         )
+        return cls.from_backend(backend, vocab, functions, config)
 
-        vocab_path = Path(backend.vocab_path())
-        vocab = Vocabulary.build(vocab_path, logits_size)
-        print(
-            "Vocabulaire construit : "
-            f"{len(vocab.excluded_ids)} ids exclus sur {vocab.size}.",
-            file=sys.stderr,
-        )
-        masker = MaskComputer(vocab=vocab)
+    @classmethod
+    def from_backend(
+        cls,
+        backend: LogitsBackend,
+        vocab: Vocabulary,
+        functions: Sequence[FunctionDefinition],
+        config: Config,
+    ) -> "FunctionCallingPipeline":
+        """Assemble a pipeline around an already loaded backend.
+
+        Args:
+            backend: Any logits backend (the real model, or a fake one).
+            vocab: Vocabulary matching the backend.
+            functions: Validated function definitions.
+            config: Runtime configuration.
+
+        Returns:
+            A ready pipeline.
+        """
         generator = ConstrainedGenerator(
             backend=backend,
             vocab=vocab,
-            masker=masker,
+            masker=MaskComputer(vocab=vocab),
             debug=config.debug,
         )
         return cls(
@@ -122,6 +138,27 @@ class FunctionCallingPipeline(BaseModel):
             generator=generator,
             limits=config.limits,
         )
+
+    def encode_prompt(self, prompt: ChatPrompt) -> list[int]:
+        """Encode a chat prompt, never parsing markers inside content.
+
+        Chat markup is encoded as is, so that "<|im_start|>" becomes its
+        control token. Content from the input files is cut by
+        split_special_markers first: a request that contains a literal
+        "<|im_end|>" stays plain text for the model.
+
+        Args:
+            prompt: The conversation to encode.
+
+        Returns:
+            The token ids of the whole context.
+        """
+        token_ids: list[int] = []
+        for text, is_markup in prompt.segments():
+            parts = [text] if is_markup else split_special_markers(text)
+            for part in parts:
+                token_ids.extend(self.backend.encode(part))
+        return token_ids
 
     def select_function(self, request: str) -> tuple[FunctionDefinition, int]:
         """Generation 1: the model picks a name among the known ones.
@@ -136,16 +173,14 @@ class FunctionCallingPipeline(BaseModel):
             GenerationError: Generation failed.
         """
         prompt = build_selection_prompt(self.functions, request)
-        prompt_ids = self.backend.encode(prompt.render())
         grammar = build_selection_grammar(self.functions)
-        result = self.generator.generate(prompt_ids, grammar)
-        name = result.text.rstrip('"')
+        result = self.generator.generate(self.encode_prompt(prompt), grammar)
+        # The grammar ends with the closing quote: drop exactly that one.
+        name = result.text[:-1]
         for function in self.functions:
             if function.name == name:
                 return function, result.model_calls
-        raise GenerationError(
-            f"selected unknown function {name!r}"
-        )
+        raise GenerationError(f"selected unknown function {name!r}")
 
     def extract_arguments(
         self, request: str, function: FunctionDefinition
@@ -163,25 +198,37 @@ class FunctionCallingPipeline(BaseModel):
             GenerationError: Generation failed.
         """
         prompt = build_extraction_prompt(function, request)
-        prompt_ids = self.backend.encode(prompt.render())
         grammar = build_arguments_grammar(function, self.limits)
-        result = self.generator.generate(prompt_ids, grammar)
-        parameters = parse_arguments(result.text, function)
-        normalized = normalize_arguments(request, parameters)
-        return normalized, result.model_calls
+        result = self.generator.generate(self.encode_prompt(prompt), grammar)
+        return parse_arguments(result.text, function), result.model_calls
 
-    def process(self, item: PromptItem) -> FunctionCallResult:
-        """Select, extract, assemble; the prompt is copied verbatim."""
-        function, _ = self.select_function(item.prompt)
-        parameters, _ = self.extract_arguments(item.prompt, function)
-        return FunctionCallResult(
-            prompt=item.prompt,
-            name=function.name,
-            parameters=parameters,
+    def process(self, item: PromptItem) -> tuple[FunctionCallResult, int]:
+        """Select, extract, assemble; the prompt is copied verbatim.
+
+        Args:
+            item: One validated prompt.
+
+        Returns:
+            The result and the number of model calls it took.
+
+        Raises:
+            GenerationError: One of the two generations failed.
+        """
+        function, selection_calls = self.select_function(item.prompt)
+        parameters, extraction_calls = self.extract_arguments(
+            item.prompt, function
         )
+        result = FunctionCallResult(
+            prompt=item.prompt, name=function.name, parameters=parameters
+        )
+        return result, selection_calls + extraction_calls
 
     def run(self, items: Sequence[PromptItem]) -> RunReport:
         """Process every prompt; one failure never stops the others.
+
+        Failure policy: decoding is greedy, so retrying would give the
+        same text. A prompt that fails is left out of the output file
+        and reported, with its cause, on stderr and in the report.
 
         Args:
             items: Validated prompts.
@@ -196,37 +243,31 @@ class FunctionCallingPipeline(BaseModel):
         total = len(items)
         for index, item in enumerate(items, 1):
             try:
-                function, calls1 = self.select_function(item.prompt)
-                parameters, calls2 = self.extract_arguments(
-                    item.prompt, function
-                )
-                model_calls += calls1 + calls2
-                results.append(
-                    FunctionCallResult(
-                        prompt=item.prompt,
-                        name=function.name,
-                        parameters=parameters,
-                    )
-                )
-                params_str = ", ".join(
-                    f"{k}={v!r}" for k, v in parameters.items()
+                result, calls = self.process(item)
+            except CallMeMaybeError as error:
+                reason = str(error)
+            except Exception as error:
+                reason = f"unexpected {type(error).__name__}: {error}"
+            else:
+                model_calls += calls
+                results.append(result)
+                params = ", ".join(
+                    f"{key}={value!r}"
+                    for key, value in result.parameters.items()
                 )
                 print(
                     f"[{index}/{total}] {item.prompt!r} -> "
-                    f"{function.name}({params_str})"
+                    f"{result.name}({params})"
                 )
-            except GenerationError as error:
-                failures.append(
-                    PromptFailure(prompt=item.prompt, reason=str(error))
-                )
-                print(
-                    f"[{index}/{total}] {item.prompt!r} -> ÉCHEC: {error}",
-                    file=sys.stderr,
-                )
-        elapsed = time.perf_counter() - start
+                continue
+            failures.append(PromptFailure(prompt=item.prompt, reason=reason))
+            print(
+                f"[{index}/{total}] {item.prompt!r} -> FAILED: {reason}",
+                file=sys.stderr,
+            )
         return RunReport(
             results=results,
             failures=failures,
             model_calls=model_calls,
-            elapsed_seconds=elapsed,
+            elapsed_seconds=time.perf_counter() - start,
         )

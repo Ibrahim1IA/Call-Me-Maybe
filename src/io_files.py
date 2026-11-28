@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -93,23 +94,23 @@ def load_function_definitions(path: Path) -> list[FunctionDefinition]:
     """Load and validate the function definitions file.
 
     Each entry is validated on its own, so that an error names its
-    index. The whole file is rejected on the first invalid entry, on
-    duplicate names, or when it defines no function at all: without
-    functions, no prompt can be processed.
+    index. The whole file is rejected on a malformed entry or on
+    duplicate names. A well-formed function that uses a parameter type
+    the grammar cannot generate (e.g. "array") is skipped with a warning
+    on stderr: the other functions stay usable. The file is rejected
+    when no usable function remains.
 
     Args:
         path: Path of the definitions file.
 
     Returns:
-        The definitions, in file order.
+        The usable definitions, in file order.
 
     Raises:
         InputFileError: Unreadable file, invalid JSON, not a JSON list,
-            an invalid entry, a duplicate name, or an empty list.
+            an invalid entry, a duplicate name, or no usable function.
     """
     entries = _read_json_list(path)
-    if not entries:
-        raise InputFileError(f"{path}: no function defined")
     definitions: list[FunctionDefinition] = []
     for index, entry in enumerate(entries):
         try:
@@ -120,7 +121,24 @@ def load_function_definitions(path: Path) -> list[FunctionDefinition]:
                 f"{_format_validation_error(error)}"
             ) from error
     check_unique_names(definitions, path)
-    return definitions
+    usable: list[FunctionDefinition] = []
+    for function in definitions:
+        unsupported = function.unsupported_parameters()
+        if unsupported:
+            details = ", ".join(
+                f"{name}: {function.parameters[name].type}"
+                for name in unsupported
+            )
+            print(
+                f"Warning: {path}: skipping function '{function.name}', "
+                f"unsupported parameter type ({details})",
+                file=sys.stderr,
+            )
+            continue
+        usable.append(function)
+    if not usable:
+        raise InputFileError(f"{path}: no usable function defined")
+    return usable
 
 
 def check_unique_names(

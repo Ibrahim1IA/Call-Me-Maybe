@@ -1,7 +1,9 @@
 """Grammar pieces: one immutable automaton per kind of text."""
+
 from typing import Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict
+
 BOOLEAN_LITERALS: tuple[str, ...] = ("true", "false")
 
 NumberPhase: TypeAlias = Literal[
@@ -15,8 +17,7 @@ NumberPhase: TypeAlias = Literal[
     "exp_sign",
     "exp_digits",
 ]
-"""Suggested states of the number automaton: adapt them to your design.
-Draw the json.org diagram for numbers before writing any transition."""
+"""States of the number automaton, after the json.org number diagram."""
 
 
 class Piece(BaseModel):
@@ -70,14 +71,23 @@ class Piece(BaseModel):
 
 
 class FixedText(Piece):
-    """A segment the model has no choice about, e.g. '{"a": ' or '}'.
+    """A segment the model has no choice about, e.g. '{"a":' or '}'.
+
+    A forced segment is appended without calling the model. An unforced
+    one is still mandatory, but the model writes it: this lets a
+    separator merge with the start of the next value in a single token,
+    as the tokenizer does in natural text (': -3' is ':', ' -', '3';
+    forcing the space alone leaves the model after an isolated ' '
+    token, where it drops the minus sign).
 
     Attributes:
         text: The whole segment, never empty.
+        forced: False to let the model write the segment.
         position: Number of characters of text already consumed.
     """
 
     text: str
+    forced: bool = True
     position: int = 0
 
     def advance(self, char: str) -> "Piece | None":
@@ -91,7 +101,9 @@ class FixedText(Piece):
         return self.position == len(self.text)
 
     def forced_text(self) -> str | None:
-        """Return the rest of the segment, or None when complete."""
+        """Return the rest of the segment; None when complete or unforced."""
+        if not self.forced:
+            return None
         return self.text[self.position:] or None
 
     def max_length(self) -> int:
@@ -179,14 +191,14 @@ class BooleanPiece(Piece):
         """Return the rest of the literal once the first letter is set."""
         if self.is_complete():
             return None
-        matche = [
+        matches = [
             literal
             for literal in BOOLEAN_LITERALS
             if literal.startswith(self.typed)
         ]
-        if len(matche) != 1:
+        if len(matches) != 1:
             return None
-        return matche[0][len(self.typed):]
+        return matches[0][len(self.typed):]
 
     def max_length(self) -> int:
         """Return 5 - len(typed)."""
@@ -235,6 +247,11 @@ COMPLETE_NUMBER_PHASES: frozenset[NumberPhase] = frozenset(
 INTEGER_ONLY_REFUSED = frozenset({".", "e"})
 """Character classes refused by the integer type."""
 
+MAX_EXPONENT_DIGITS = 2
+"""Longest exponent. With at most 32 characters of mantissa, an exponent
+below 100 keeps every number far from the float64 limit (about 1.8e308),
+so a generated number can never become inf."""
+
 
 def number_char_class(char: str) -> str | None:
     """Return the class of char in NUMBER_TRANSITIONS, or None.
@@ -259,14 +276,14 @@ def number_char_class(char: str) -> str | None:
 class NumberPiece(Piece):
     """A JSON number (RFC 8259), or an integer when integer_only is True.
 
-    Rules to encode: optional minus; "0" alone or a non-zero digit
-    followed by digits (no leading zeros); optional fraction; optional
-    exponent. A number has no closing delimiter: the next piece's first
-    character ends it.
+    Optional minus; "0" alone or a non-zero digit followed by digits (no
+    leading zeros); optional fraction; optional exponent of at most
+    MAX_EXPONENT_DIGITS digits. A number has no closing delimiter: the
+    next piece's first character ends it.
 
-    The bound makes the piece finite: refuse any character after which
-    the number could no longer be completed within max_chars, so the
-    piece can never get stuck in an incomplete state such as "4.".
+    The bound makes the piece finite: any character after which the
+    number could no longer be completed within max_chars is refused, so
+    the piece can never get stuck in an incomplete state such as "4.".
 
     Attributes:
         integer_only: True for the "integer" type: no fraction, no
@@ -274,12 +291,14 @@ class NumberPiece(Piece):
         max_chars: Length bound, from Limits.
         phase: Current state of the automaton.
         length: Characters consumed so far.
+        exponent_digits: Digits consumed in the exponent.
     """
 
     integer_only: bool = False
     max_chars: int
     phase: NumberPhase = "start"
     length: int = 0
+    exponent_digits: int = 0
 
     def advance(self, char: str) -> "Piece | None":
         """Apply one transition, within the length bound."""
@@ -291,12 +310,21 @@ class NumberPiece(Piece):
         phase = NUMBER_TRANSITIONS.get((self.phase, char_class))
         if phase is None:
             return None
+        exponent_digits = self.exponent_digits
+        if phase == "exp_digits":
+            exponent_digits += 1
+            if exponent_digits > MAX_EXPONENT_DIGITS:
+                return None
 
         still_needed = 0 if phase in COMPLETE_NUMBER_PHASES else 1
         if self.length + 1 + still_needed > self.max_chars:
             return None
         return self.model_copy(
-            update={"phase": phase, "length": self.length + 1}
+            update={
+                "phase": phase,
+                "length": self.length + 1,
+                "exponent_digits": exponent_digits,
+            }
         )
 
     def is_complete(self) -> bool:
@@ -308,7 +336,12 @@ class NumberPiece(Piece):
         return None
 
     def max_length(self) -> int:
-        """Return max_chars - length."""
+        """Return max_chars - length, or 0 once nothing can follow."""
+        if (
+            self.phase == "exp_digits"
+            and self.exponent_digits >= MAX_EXPONENT_DIGITS
+        ):
+            return 0
         return self.max_chars - self.length
 
 
@@ -327,22 +360,23 @@ StringPhase: TypeAlias = Literal[
     "unicode_escape",
     "closed",
 ]
-"""Suggested states of the string automaton: adapt them to your design."""
+"""States of the string automaton (RFC 8259 strings)."""
 
 
 class StringPiece(Piece):
     """A JSON string value, opening and closing quotes included.
 
-    Rules to encode: opening quote; any character except an unescaped
-    quote, an unescaped backslash or a control character (raw newline
-    included); the escapes defined by RFC 8259, including four hex
-    digits after "u"; closing quote. An escape may be cut between two
-    tokens: the phase must remember it.
+    Opening quote; any character except an unescaped quote, an
+    unescaped backslash or a control character (raw newline included);
+    the escapes defined by RFC 8259, including four hex digits after
+    "u"; closing quote. An escape may be cut between two tokens: the
+    phase remembers it.
 
     The bound makes the piece finite: once max_chars content characters
     are written (and no escape is pending), only the closing quote is
-    accepted. Count characters as written, escapes included ("\\n" is
-    two), and never start an escape that cannot finish within the bound.
+    accepted. Characters are counted as written, escapes included
+    ("\\n" is two), and an escape that cannot finish within the bound
+    is never started.
 
     Attributes:
         max_chars: Length bound on the content, from Limits.
@@ -385,7 +419,7 @@ class StringPiece(Piece):
                 return None
             return self.model_copy(
                 update={"phase": "after_backslash", "length": self.length + 1}
-                )
+            )
         return self.model_copy(update={"length": self.length + 1})
 
     def _advance_after_backslash(self, char: str) -> "Piece | None":

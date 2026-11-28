@@ -1,14 +1,16 @@
-"""Fast mask paths must agree with the generic grammar transition."""
+"""Optimized masks must agree with the reference definition."""
 
 import json
 from pathlib import Path
 
 import numpy as np
 
-from src.constraints.grammar import SequenceGrammar
+from src.config import Limits
+from src.constraints.grammar import SequenceGrammar, build_arguments_grammar
 from src.constraints.pieces import NameChoice, StringPiece
 from src.decoding import MaskComputer, Mask
 from src.llm.vocabulary import Vocabulary, byte_to_unicode
+from src.models import FunctionDefinition, ParameterSpec
 
 TOKENS = (
     "a",
@@ -28,6 +30,17 @@ TOKENS = (
     "12",
     ",",
     " ",
+    '",',
+    '"}',
+    "1,",
+    "2}",
+    "e",
+    "-",
+    ".5",
+    "tr",
+    "true",
+    "}",
+    ', "',
 )
 
 
@@ -77,3 +90,27 @@ def test_name_choice_fast_mask_matches_generic(tmp_path: Path) -> None:
         assert np.array_equal(
             masker.allowed_mask(grammar), generic_mask(masker, grammar)
         )
+
+
+def test_cached_masks_match_generic_on_a_whole_grammar(tmp_path: Path) -> None:
+    """Every state of an arguments grammar, cached or not, agrees."""
+    masker = make_masker(tmp_path)
+    function = FunctionDefinition(
+        name="fn_mix",
+        description="Mixed types.",
+        parameters={
+            "n": ParameterSpec(type="number"),
+            "s": ParameterSpec(type="string"),
+            "b": ParameterSpec(type="boolean"),
+        },
+    )
+    grammar = build_arguments_grammar(function, Limits(max_string_chars=4))
+    text = '{"n": -12.5e1, "s": "ab", "b": true}'
+    for _ in range(2):  # the second pass is served by the cache
+        current: SequenceGrammar | None = grammar
+        for char in text:
+            assert current is not None
+            assert np.array_equal(
+                masker.allowed_mask(current), generic_mask(masker, current)
+            )
+            current = current.advance_char(char)

@@ -55,7 +55,7 @@ def test_bom_is_accepted(tmp_path: Path) -> None:
 
 
 def test_wrong_structure_is_rejected_readably(tmp_path: Path) -> None:
-    """Not a list, missing key, unknown type: readable messages."""
+    """Not a list, missing key, malformed type: readable messages."""
     not_a_list = write_json(tmp_path / "object.json", {"prompt": "hi"})
     with pytest.raises(InputFileError, match="expected a JSON list"):
         load_prompts(not_a_list)
@@ -64,17 +64,59 @@ def test_wrong_structure_is_rejected_readably(tmp_path: Path) -> None:
     with pytest.raises(InputFileError, match="index 0: prompt"):
         load_prompts(missing_key)
 
-    bad_type = dict(ADD_NUMBERS, returns={"type": "complex"})
-    unknown = write_json(tmp_path / "unknown.json", [ADD_NUMBERS, bad_type])
-    with pytest.raises(InputFileError, match="index 1: returns.type"):
-        load_function_definitions(unknown)
+    bad_type = dict(
+        ADD_NUMBERS, name="fn_other", parameters={"a": {"type": 42}}
+    )
+    malformed = write_json(tmp_path / "bad.json", [ADD_NUMBERS, bad_type])
+    with pytest.raises(InputFileError, match="index 1: parameters.a.type"):
+        load_function_definitions(malformed)
 
 
 def test_empty_function_list_is_rejected(tmp_path: Path) -> None:
     """Without any function, no prompt can be processed."""
     empty = write_json(tmp_path / "functions.json", [])
-    with pytest.raises(InputFileError, match="no function"):
+    with pytest.raises(InputFileError, match="no usable function"):
         load_function_definitions(empty)
+
+
+def test_unsupported_type_skips_only_that_function(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A function with an "array" parameter is skipped with a warning."""
+    with_array = {
+        "name": "fn_sum_list",
+        "description": "Sum a list.",
+        "parameters": {"values": {"type": "array"}},
+        "returns": {"type": "number"},
+    }
+    path = write_json(tmp_path / "functions.json", [with_array, ADD_NUMBERS])
+    functions = load_function_definitions(path)
+    assert [function.name for function in functions] == ["fn_add_numbers"]
+    assert "fn_sum_list" in capsys.readouterr().err
+
+
+def test_only_unsupported_functions_is_rejected(tmp_path: Path) -> None:
+    """Without any usable function, the file is rejected."""
+    only_array = {
+        "name": "fn_sum_list",
+        "description": "Sum a list.",
+        "parameters": {"values": {"type": "array"}},
+    }
+    path = write_json(tmp_path / "functions.json", [only_array])
+    with pytest.raises(InputFileError, match="no usable function"):
+        load_function_definitions(path)
+
+
+def test_optional_description_and_returns(tmp_path: Path) -> None:
+    """description and returns may be missing; extra keys are ignored."""
+    minimal = {
+        "name": "fn_ping",
+        "parameters": {"host": {"type": "string", "description": "x"}},
+    }
+    path = write_json(tmp_path / "functions.json", [minimal])
+    (function,) = load_function_definitions(path)
+    assert function.description == ""
+    assert function.returns is None
 
 
 def test_duplicate_function_names_rejected(tmp_path: Path) -> None:

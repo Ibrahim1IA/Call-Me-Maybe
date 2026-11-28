@@ -1,10 +1,10 @@
 PYTHON = uv run python
 PACKAGE = src
-# Extra CLI options: make run ARGS="--input path/to/tests.json"
+# Extra CLI options, e.g.: make run ARGS="--input path/to/tests.json"
 ARGS = --functions_definition data/input/functions_definition.json \
 		--input data/input/function_calling_tests.json \
-		--output data/output/function_calls.json \
-		--debug
+		--output data/output/function_calls.json
+
 .PHONY: install run debug clean lint lint-strict test
 
 install:
@@ -14,7 +14,7 @@ run:
 	$(PYTHON) -m $(PACKAGE) $(ARGS)
 
 debug:
-	$(PYTHON) -m pdb -m $(PACKAGE) $(ARGS)
+	$(PYTHON) -m pdb -m $(PACKAGE) $(ARGS) --debug
 
 clean:
 	find . -type d -name "__pycache__" -not -path "./.venv/*" -prune -exec rm -rf {} +

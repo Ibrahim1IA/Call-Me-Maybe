@@ -1,4 +1,10 @@
-"""Contexts of the two generations, in Qwen3's chat format."""
+"""Contexts of the two generations, in Qwen3's chat format.
+
+Nothing here depends on the functions of the provided input files: the
+catalogue, the parameter list and the request are inserted as data, and
+the few-shot examples use fictitious functions that never appear in the
+definitions file.
+"""
 
 from collections.abc import Sequence
 
@@ -6,13 +12,84 @@ from pydantic import BaseModel, ConfigDict
 
 from .models import FunctionDefinition
 
+PromptSegment = tuple[str, bool]
+"""A piece of rendered prompt and whether it is chat markup (True) or
+content coming from the input files (False)."""
+
+SELECTION_SYSTEM = (
+    "You are a function-calling assistant. Read the user request and "
+    "choose the one function of the catalogue that performs it. Answer "
+    "with the function name only, between double quotes."
+)
+
+EXTRACTION_SYSTEM = (
+    "Extract the arguments of the given function from the request. "
+    "Answer with one JSON object with exactly the listed parameters. "
+    "Copy strings exactly as written, without their quotes. A regex "
+    "parameter gets a pattern that matches anywhere, never a "
+    "description."
+)
+
+_REPLACE = (
+    "Function: fn_replace_all(text: string, pattern: string, "
+    "replacement: string)\n"
+    "Description: Replace every match of a regex pattern.\n"
+)
+
+EXTRACTION_EXAMPLES: tuple[tuple[str, str], ...] = (
+    (
+        _REPLACE + "Request: Replace the letters x, y and z with dashes "
+        "in 'lazy fox'",
+        '{"text": "lazy fox", "pattern": "[xyz]", "replacement": "-"}',
+    ),
+    (
+        _REPLACE + "Request: Delete the numbers from 'a 12 b 345'",
+        '{"text": "a 12 b 345", "pattern": "\\\\d+", "replacement": ""}',
+    ),
+    (
+        "Function: fn_power(base: number, exponent: number)\n"
+        "Description: Raise a number to a power.\n"
+        "Request: What is -2.5 raised to the power of 3?",
+        '{"base": -2.5, "exponent": 3}',
+    ),
+)
+"""Few-shot turns (user, assistant) on fictitious functions only."""
+
+
+def split_special_markers(text: str) -> list[str]:
+    """Cut text right after every "<", keeping every character.
+
+    The tokenizer turns a literal "<|im_end|>" (or "<think>") found
+    anywhere in the text into the matching control token, which would
+    let a request close its own chat turn. Encoding the parts separately
+    prevents that: no part contains a whole marker, and the model still
+    sees exactly the same characters.
+
+    Args:
+        text: Content coming from an input file.
+
+    Returns:
+        Non-empty parts whose concatenation is text.
+    """
+    parts: list[str] = []
+    start = 0
+    for index, char in enumerate(text):
+        if char == "<":
+            parts.append(text[start:index + 1])
+            start = index + 1
+    if start < len(text):
+        parts.append(text[start:])
+    return parts
+
 
 class ChatPrompt(BaseModel):
     """One conversation, rendered in Qwen3's chat format.
 
     Attributes:
         system: Instructions for the task.
-        user: The user request.
+        user: The user turn.
+        examples: Few-shot (user, assistant) turns placed before the
+            real request; they are fixed text of this module.
         assistant_prefix: Text the assistant has already "written"; the
             constrained generation continues right after it.
     """
@@ -21,44 +98,68 @@ class ChatPrompt(BaseModel):
 
     system: str
     user: str
+    examples: tuple[tuple[str, str], ...] = ()
     assistant_prefix: str = ""
 
-    def render(self) -> str:
-        """Render the conversation in Qwen3's non-thinking ChatML format.
+    def segments(self) -> list[PromptSegment]:
+        """Return the prompt as chat markup and content segments.
 
-        Each turn is wrapped in ``<|im_start|>role\n...<|im_end|>\n``.
-        The final assistant turn starts with the empty
-        ``<think>\n\n</think>\n\n`` block that Qwen3's template uses to
-        disable thinking, then the assistant prefix (if any). The
-        constrained generation continues right after that prefix.
+        Qwen3's non-thinking ChatML format: each turn is wrapped in
+        ``<|im_start|>role\\n...<|im_end|>\\n``; the assistant turn
+        starts with the empty ``<think>\\n\\n</think>\\n\\n`` block that
+        disables thinking, then the assistant prefix.
+
+        Returns:
+            Segments in order; their texts concatenated give render().
         """
-        parts: list[str] = []
+        segments: list[PromptSegment] = []
         if self.system:
-            parts.append(
-                f"<|im_start|>system\n{self.system}<|im_end|>\n"
-            )
-        parts.append(f"<|im_start|>user\n{self.user}<|im_end|>\n")
-        parts.append(
-            "<|im_start|>assistant\n<think>\n\n</think>\n\n"
-        )
+            segments += [
+                ("<|im_start|>system\n", True),
+                (self.system, False),
+                ("<|im_end|>\n", True),
+            ]
+        for example_user, example_answer in self.examples:
+            segments += [
+                ("<|im_start|>user\n", True),
+                (example_user, False),
+                ("<|im_end|>\n<|im_start|>assistant\n", True),
+                (example_answer, False),
+                ("<|im_end|>\n", True),
+            ]
+        segments += [
+            ("<|im_start|>user\n", True),
+            (self.user, False),
+            ("<|im_end|>\n", True),
+            ("<|im_start|>assistant\n<think>\n\n</think>\n\n", True),
+        ]
         if self.assistant_prefix:
-            parts.append(self.assistant_prefix)
-        return "".join(parts)
+            segments.append((self.assistant_prefix, True))
+        return segments
+
+    def render(self) -> str:
+        """Return the whole conversation as one string."""
+        return "".join(text for text, _ in self.segments())
 
 
 def describe_function(function: FunctionDefinition) -> str:
-    """Describe one function compactly: name, description, typed params.
+    """Describe one function compactly: name, typed params, description.
 
     Args:
         function: The function to describe.
 
     Returns:
-        A short text block for the catalogue.
+        One catalogue line.
     """
+    return f"- {signature(function)}: {function.description}"
+
+
+def signature(function: FunctionDefinition) -> str:
+    """Return "name(param: type, ...)" for a function."""
     params = ", ".join(
         f"{name}: {spec.type}" for name, spec in function.parameters.items()
-    ) or "none"
-    return f"- {function.name}({params}): {function.description}"
+    )
+    return f"{function.name}({params})"
 
 
 def build_selection_prompt(
@@ -77,18 +178,10 @@ def build_selection_prompt(
         The selection context.
     """
     catalogue = "\n".join(describe_function(f) for f in functions)
-    system = (
-        "You are a function-calling assistant. "
-        "Choose exactly one function from the catalogue below and output "
-        "only its name enclosed in double quotes. Do not add any "
-        "explanation. Choose only from the listed function names."
+    user = f"Catalogue:\n{catalogue}\n\nRequest: {request}"
+    return ChatPrompt(
+        system=SELECTION_SYSTEM, user=user, assistant_prefix='"'
     )
-    user = (
-        f"{catalogue}\n\n"
-        f"Request: {request}\n\n"
-        'Reply with just the function name, e.g. "fn_add_numbers".'
-    )
-    return ChatPrompt(system=system, user=user, assistant_prefix='"')
 
 
 def build_extraction_prompt(
@@ -96,7 +189,7 @@ def build_extraction_prompt(
 ) -> ChatPrompt:
     """Context of generation 2: the chosen function and the request only.
 
-    The arguments grammar starts with '{', so the prefix ends before it.
+    The arguments grammar starts with '{', so the prefix is empty.
 
     Args:
         function: The function chosen by generation 1.
@@ -105,68 +198,11 @@ def build_extraction_prompt(
     Returns:
         The extraction context.
     """
-    params = "\n".join(
-        f"  - {name}: {spec.type}"
-        for name, spec in function.parameters.items()
-    ) or "  (no parameters)"
-    examples = _extraction_examples(function)
-    system = (
-        "You are a function-calling assistant. "
-        "Extract the argument values from the request and output them as a "
-        "valid JSON object with exactly the parameter names listed. "
-        "Copy string values exactly as written in the request, preserving "
-        "case, spaces and punctuation. Do not add any explanation or "
-        "markdown."
-    )
     user = (
-        f"Function: {function.name}\n"
-        f"Parameters:\n{params}\n\n"
-        f"{examples}"
-        f"Request: {request}\n\n"
-        "Reply with just the JSON object."
+        f"Function: {signature(function)}\n"
+        f"Description: {function.description}\n"
+        f"Request: {request}"
     )
-    return ChatPrompt(system=system, user=user, assistant_prefix="")
-
-
-def _extraction_examples(function: FunctionDefinition) -> str:
-    """Return few-shot examples tailored to the chosen function."""
-    name = function.name
-    if name == "fn_add_numbers":
-        return (
-            'Exemples :\n'
-            '  Request: "Combien font 42 et 17 ?" → {"a": 42, "b": 17}\n'
-            '  Request: "Quelle est la somme de 3.5 et 2.5 ?" → '
-            '{"a": 3.5, "b": 2.5}\n'
-        )
-    if name == "fn_greet":
-        return (
-            'Exemples :\n'
-            '  Request: "Salut Alice" → {"name": "Alice"}\n'
-            '  Request: "Greet shrek" → {"name": "shrek"}\n'
-        )
-    if name == "fn_reverse_string":
-        return (
-            'Exemples :\n'
-            '  Request: "Inverse le mot bonjour" → {"s": "bonjour"}\n'
-            '  Request: "Reverse the string hello" → {"s": "hello"}\n'
-        )
-    if name == "fn_get_square_root":
-        return (
-            'Exemples :\n'
-            '  Request: "Racine carrée de 25" → {"a": 25}\n'
-            '  Request: "Calculate the square root of 144" → '
-            '{"a": 144}\n'
-        )
-    if name == "fn_substitute_string_with_regex":
-        return (
-            'Exemples :\n'
-            '  Request: "Remplace les chiffres par X dans Code 123" → '
-            '{"source_string": "Code 123", "regex": "\\\\d+", '
-            '"replacement": "X"}\n'
-            '  Request: "Replace all vowels in hello world with asterisks"'
-            ' → {"source_string": "hello world", "regex": "[aeiou]", '
-            '"replacement": "*"}\n'
-            'Règles : "\\\\d+" pour tous les nombres, "[aeiou]" pour les '
-            'voyelles, ou le mot exact pour un mot.\n'
-        )
-    return ""
+    return ChatPrompt(
+        system=EXTRACTION_SYSTEM, user=user, examples=EXTRACTION_EXAMPLES
+    )

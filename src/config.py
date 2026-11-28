@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 DEFAULT_FUNCTIONS_PATH = Path("data/input/functions_definition.json")
 DEFAULT_INPUT_PATH = Path("data/input/function_calling_tests.json")
-DEFAULT_OUTPUT_PATH = Path("data/output/function_calling.json")
+DEFAULT_OUTPUT_PATH = Path("data/output/function_calls.json")
 DEFAULT_MODEL_NAME = "Qwen/Qwen3-0.6B"
 
 
@@ -17,8 +17,8 @@ class Limits(BaseModel):
 
     The per-piece bounds make every grammar finite, so generation always
     ends on its own, within SequenceGrammar.max_length() characters. No
-    token budget is needed. The default values are placeholders: tune
-    them with measurements.
+    token budget is needed. 256 characters is far above any argument
+    seen in practice; 32 characters hold any float64 literal.
 
     Attributes:
         max_string_chars: Longest string value, quotes excluded, escapes
@@ -59,17 +59,33 @@ def build_parser() -> argparse.ArgumentParser:
 
     Options, with the exact names required by the subject:
     --functions_definition, --input and --output, each defaulting to the
-    matching DEFAULT_* constant above. A --debug flag is a useful extra.
+    matching DEFAULT_* constant above, plus --debug.
 
     Returns:
         The configured parser.
     """
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--functions_definition", type=Path, default=DEFAULT_FUNCTIONS_PATH
+    parser = argparse.ArgumentParser(
+        prog="python -m src",
+        description="Turn natural-language prompts into function calls.",
     )
-    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT_PATH)
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT_PATH)
+    parser.add_argument(
+        "--functions_definition",
+        type=Path,
+        default=DEFAULT_FUNCTIONS_PATH,
+        help=f"function definitions file (default: {DEFAULT_FUNCTIONS_PATH})",
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=DEFAULT_INPUT_PATH,
+        help=f"prompts file (default: {DEFAULT_INPUT_PATH})",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=DEFAULT_OUTPUT_PATH,
+        help=f"results file (default: {DEFAULT_OUTPUT_PATH})",
+    )
     parser.add_argument(
         "--debug",
         action="store_true",

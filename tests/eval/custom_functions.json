@@ -1,0 +1,98 @@
+[
+  {
+    "name": "fn_multiply",
+    "description": "Multiply two numbers and return the product.",
+    "parameters": {
+      "x": {
+        "type": "number"
+      },
+      "y": {
+        "type": "number"
+      }
+    },
+    "returns": {
+      "type": "number"
+    }
+  },
+  {
+    "name": "fn_is_even",
+    "description": "Tell whether an integer is even.",
+    "parameters": {
+      "n": {
+        "type": "integer"
+      }
+    },
+    "returns": {
+      "type": "boolean"
+    }
+  },
+  {
+    "name": "fn_set_dark_mode",
+    "description": "Turn the dark mode of the interface on or off.",
+    "parameters": {
+      "enabled": {
+        "type": "boolean"
+      }
+    },
+    "returns": {
+      "type": "string"
+    }
+  },
+  {
+    "name": "fn_send_email",
+    "description": "Send an email to a recipient with a subject and a body.",
+    "parameters": {
+      "to": {
+        "type": "string"
+      },
+      "subject": {
+        "type": "string"
+      },
+      "body": {
+        "type": "string"
+      }
+    },
+    "returns": {
+      "type": "boolean"
+    }
+  },
+  {
+    "name": "fn_celsius_to_fahrenheit",
+    "description": "Convert a temperature from degrees Celsius to degrees Fahrenheit.",
+    "parameters": {
+      "celsius": {
+        "type": "number"
+      }
+    },
+    "returns": {
+      "type": "number"
+    }
+  },
+  {
+    "name": "fn_repeat_string",
+    "description": "Repeat a string a given number of times.",
+    "parameters": {
+      "text": {
+        "type": "string"
+      },
+      "times": {
+        "type": "integer"
+      }
+    },
+    "returns": {
+      "type": "string"
+    }
+  },
+  {
+    "name": "fn_get_weather",
+    "description": "Get the current weather for a city.",
+    "parameters": {
+      "city": {
+        "type": "string"
+      }
+    },
+    "returns": {
+      "type": "string"
+    }
+  }
+]

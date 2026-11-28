@@ -1,12 +1,16 @@
 """Tests of the sequence grammar and of the two pipeline grammars."""
 
+import pytest
+
 from src.config import Limits
 from src.constraints.grammar import (
     SequenceGrammar,
     build_arguments_grammar,
     build_selection_grammar,
+    convert_value,
     parse_arguments,
 )
+from src.errors import GenerationError
 from src.models import FunctionDefinition, ParameterSpec
 
 ADD_NUMBERS = FunctionDefinition(
@@ -81,11 +85,18 @@ def test_arguments_grammar_refuses_at_first_wrong_char() -> None:
 
 
 def test_forced_text_skips_a_completed_fixed_segment() -> None:
-    """After '{"name": ', the opening quote of the string is forced."""
+    """The key is forced; the space after it is left to the model; once
+    written, the opening quote of the string is forced."""
     grammar = build_arguments_grammar(GREET, LIMITS)
-    after_key = grammar.advance_text('{"name": ')
+    assert grammar.forced_text() == '{"name":'
+    after_key = grammar.advance_text('{"name":')
     assert after_key is not None
-    assert after_key.forced_text() == '"'
+    assert after_key.forced_text() is None
+    assert after_key.advance_char('"') is None
+    after_space = after_key.advance_text(" ")
+    assert after_space is not None
+    assert after_space.forced_text() == '"'
+    assert after_key.advance_text(' "x') is not None
 
 
 def test_forced_text_does_not_close_a_number_too_early() -> None:
@@ -109,7 +120,7 @@ def test_token_spanning_two_pieces() -> None:
     grammar = build_arguments_grammar(ADD_NUMBERS, LIMITS)
     after_comma = grammar.advance_text('{"a": 4,')
     assert after_comma is not None
-    assert after_comma.index == 2
+    assert after_comma.index == 3  # the ", \"b\":" segment
 
     greet = build_arguments_grammar(GREET, LIMITS)
     after_value = greet.advance_text('{"name": "x')
@@ -151,3 +162,10 @@ def test_parse_arguments_types() -> None:
     assert type(values["i"]) is int
     assert type(values["s"]) is str
     assert type(values["b"]) is bool
+
+
+def test_convert_value_refuses_non_finite_numbers() -> None:
+    """inf cannot be written as JSON: refused for this prompt only."""
+    with pytest.raises(GenerationError, match="out of range"):
+        convert_value(float("inf"), "number")
+    assert convert_value(2, "number") == 2.0

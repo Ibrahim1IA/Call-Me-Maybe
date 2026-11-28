@@ -57,8 +57,14 @@ class SdkBackend(LogitsBackend):
 
         The SDK returns a 2-D tensor of shape (1, n): keep its first row,
         converting each id to a plain int.
+
+        Raises:
+            GenerationError: The tokenizer fails.
         """
-        rows = self.model.encode(text).tolist()
+        try:
+            rows = self.model.encode(text).tolist()
+        except Exception as error:
+            raise GenerationError(f"cannot encode text: {error}") from error
         return [int(token_id) for token_id in rows[0]]
 
     def next_logits(self, input_ids: list[int]) -> Logits:

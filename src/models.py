@@ -5,7 +5,12 @@ from typing import Literal, TypeAlias
 from pydantic import BaseModel, ConfigDict
 
 ParamType: TypeAlias = Literal["number", "integer", "string", "boolean"]
-"""Closed set of supported types; extend it in constraints/grammar.py."""
+"""Parameter types the grammar can generate (see constraints/grammar.py)."""
+
+SUPPORTED_TYPES: frozenset[str] = frozenset(
+    {"number", "integer", "string", "boolean"}
+)
+"""Runtime twin of ParamType, used to filter the definitions file."""
 
 ArgValue: TypeAlias = bool | int | float | str
 """Python value of one generated argument."""
@@ -14,16 +19,19 @@ ArgValue: TypeAlias = bool | int | float | str
 class ParameterSpec(BaseModel):
     """Type declaration of one parameter, or of a return value.
 
-    Decide, then document: tolerate unknown extra keys (for instance a
-    "description") or forbid them.
+    Unknown extra keys (for instance a per-parameter "description") are
+    tolerated and ignored. The type is kept as written: a parameter with
+    a type outside SUPPORTED_TYPES makes its function unusable, and the
+    loader skips that function with a warning instead of rejecting the
+    whole file.
 
     Attributes:
-        type: One of the supported types; anything else fails validation.
+        type: Declared JSON type, e.g. "number".
     """
 
     model_config = ConfigDict(frozen=True)
 
-    type: ParamType
+    type: str
 
 
 class FunctionDefinition(BaseModel):
@@ -34,15 +42,23 @@ class FunctionDefinition(BaseModel):
         description: Natural-language description shown to the model.
         parameters: Parameters in file order. This order is the order in
             which the arguments grammar emits the keys.
-        returns: Declared return type.
+        returns: Declared return type, informative only.
     """
 
     model_config = ConfigDict(frozen=True)
 
     name: str
-    description: str
+    description: str = ""
     parameters: dict[str, ParameterSpec]
-    returns: ParameterSpec
+    returns: ParameterSpec | None = None
+
+    def unsupported_parameters(self) -> list[str]:
+        """Return the parameters whose type the grammar cannot generate."""
+        return [
+            name
+            for name, spec in self.parameters.items()
+            if spec.type not in SUPPORTED_TYPES
+        ]
 
 
 class PromptItem(BaseModel):

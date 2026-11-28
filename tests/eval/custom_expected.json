@@ -1,0 +1,115 @@
+[
+  {
+    "prompt": "Multiply 6 by 7",
+    "name": "fn_multiply",
+    "parameters": {
+      "x": 6.0,
+      "y": 7.0
+    }
+  },
+  {
+    "prompt": "What is 2.5 times 4?",
+    "name": "fn_multiply",
+    "parameters": {
+      "x": 2.5,
+      "y": 4.0
+    }
+  },
+  {
+    "prompt": "Is 42 an even number?",
+    "name": "fn_is_even",
+    "parameters": {
+      "n": 42
+    }
+  },
+  {
+    "prompt": "Check if -7 is even",
+    "name": "fn_is_even",
+    "parameters": {
+      "n": -7
+    }
+  },
+  {
+    "prompt": "Turn on dark mode",
+    "name": "fn_set_dark_mode",
+    "parameters": {
+      "enabled": true
+    }
+  },
+  {
+    "prompt": "Please disable the dark theme",
+    "name": "fn_set_dark_mode",
+    "parameters": {
+      "enabled": false
+    }
+  },
+  {
+    "prompt": "Send an email to bob@example.com with subject 'Hi' and body 'See you tomorrow'",
+    "name": "fn_send_email",
+    "parameters": {
+      "to": "bob@example.com",
+      "subject": "Hi",
+      "body": "See you tomorrow"
+    }
+  },
+  {
+    "prompt": "Email alice@site.org, subject: Report, body: The report is ready.",
+    "name": "fn_send_email",
+    "parameters": {
+      "to": "alice@site.org",
+      "subject": "Report",
+      "body": "The report is ready."
+    }
+  },
+  {
+    "prompt": "Convert 100 degrees Celsius to Fahrenheit",
+    "name": "fn_celsius_to_fahrenheit",
+    "parameters": {
+      "celsius": 100.0
+    }
+  },
+  {
+    "prompt": "How much is -40°C in Fahrenheit?",
+    "name": "fn_celsius_to_fahrenheit",
+    "parameters": {
+      "celsius": -40.0
+    }
+  },
+  {
+    "prompt": "Repeat 'ha' 3 times",
+    "name": "fn_repeat_string",
+    "parameters": {
+      "text": "ha",
+      "times": 3
+    }
+  },
+  {
+    "prompt": "Write the word echo 5 times",
+    "name": "fn_repeat_string",
+    "parameters": {
+      "text": "echo",
+      "times": 5
+    }
+  },
+  {
+    "prompt": "What's the weather like in Paris?",
+    "name": "fn_get_weather",
+    "parameters": {
+      "city": "Paris"
+    }
+  },
+  {
+    "prompt": "Weather forecast for New York",
+    "name": "fn_get_weather",
+    "parameters": {
+      "city": "New York"
+    }
+  },
+  {
+    "prompt": "Is it raining in São Paulo right now?",
+    "name": "fn_get_weather",
+    "parameters": {
+      "city": "São Paulo"
+    }
+  }
+]

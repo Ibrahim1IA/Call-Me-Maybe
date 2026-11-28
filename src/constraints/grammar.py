@@ -1,17 +1,19 @@
 """Sequence grammar, type registry, and the two pipeline grammars.
 
-Adding a type during the defense = one new piece in pieces.py, plus one
-branch in build_value_piece and in convert_value.
+Adding a type = one new piece in pieces.py, one branch in
+build_value_piece and in convert_value, and its name in
+models.SUPPORTED_TYPES.
 """
 
 import json
+import math
 from collections.abc import Sequence
 
 from pydantic import BaseModel, ConfigDict
 
 from ..config import Limits
 from ..errors import GenerationError, GrammarError
-from ..models import ArgValue, FunctionDefinition, ParamType
+from ..models import ArgValue, FunctionDefinition
 from .pieces import (
     BooleanPiece,
     FixedText,
@@ -25,8 +27,9 @@ from .pieces import (
 class SequenceGrammar(BaseModel):
     """Pieces consumed in order; the grammar of one whole generation.
 
-    Example, arguments of fn_add_numbers: FixedText('{"a": '),
-    NumberPiece, FixedText(', "b": '), NumberPiece, FixedText('}').
+    Example, arguments of fn_add_numbers: FixedText('{"a":'),
+    FixedText(' ', unforced), NumberPiece, FixedText(', "b":'),
+    FixedText(' ', unforced), NumberPiece, FixedText('}').
     Since every piece is bounded, the whole grammar is finite: any
     generation that follows it ends on its own.
 
@@ -99,7 +102,7 @@ class SequenceGrammar(BaseModel):
         """Return the next forced text, skipping finished pieces.
 
         A completed FixedText must hand over to the next piece: after
-        '{"s": ', the opening quote of the string is forced. A completed
+        '{"s":', the next segment decides what is forced. A completed
         NumberPiece must not: '1' can still become '16', so the model
         keeps that choice until the piece can no longer be extended
         (max_length() == 0).
@@ -125,7 +128,7 @@ class SequenceGrammar(BaseModel):
         )
 
 
-def build_value_piece(param_type: ParamType, limits: Limits) -> Piece:
+def build_value_piece(param_type: str, limits: Limits) -> Piece:
     """Return the initial piece for one value of this type.
 
     Args:
@@ -151,12 +154,14 @@ def build_value_piece(param_type: ParamType, limits: Limits) -> Piece:
     raise GrammarError(f"unsupported parameter type: {param_type}")
 
 
-def convert_value(value: object, param_type: ParamType) -> ArgValue:
+def convert_value(value: object, param_type: str) -> ArgValue:
     """Convert one parsed JSON value to the Python type of its schema.
 
     number gives a float (a JSON 2 becomes 2.0), integer an int, boolean
     a bool, string a str. Careful: bool is a subclass of int in Python.
     A mismatch cannot happen if the grammar is right, so it is a bug.
+    A non-finite number (inf) is refused too: JSON cannot represent it.
+    NumberPiece bounds the exponent so that it cannot occur either.
 
     Args:
         value: One value from the parsed arguments object.
@@ -173,7 +178,10 @@ def convert_value(value: object, param_type: ParamType) -> ArgValue:
             raise GenerationError(
                 f"expected number, got {type(value).__name__}"
             )
-        return float(value)
+        number = float(value)
+        if not math.isfinite(number):
+            raise GenerationError(f"number out of range: {value!r}")
+        return number
     if param_type == "integer":
         if isinstance(value, bool) or not isinstance(value, int):
             raise GenerationError(
@@ -229,8 +237,10 @@ def build_arguments_grammar(
     """Grammar of generation 2: the arguments object of one function.
 
     Keys in schema order, JSON-escaped, with canonical spacing:
-    '{"a": ', value, ', "b": ', value, '}'. No parameter gives '{}'.
-    Merge consecutive fixed segments into one FixedText.
+    '{"a":', ' ', value, ', "b":', ' ', value, '}'. No parameter gives
+    '{}'. The key segments are forced; the space after each colon is
+    mandatory but written by the model, merged with the first token of
+    the value (' -', ' "', ' 3'), as in naturally tokenized JSON.
 
     Args:
         function: The chosen function.
@@ -242,14 +252,12 @@ def build_arguments_grammar(
     if not function.parameters:
         return SequenceGrammar(pieces=(FixedText(text="{}"),))
     pieces: list[Piece] = []
-    prefix = "{"
     for index, (name, spec) in enumerate(function.parameters.items()):
-        if index:
-            prefix += ", "
-        prefix += json.dumps(name, ensure_ascii=False) + ": "
-        pieces.append(FixedText(text=prefix))
+        separator = ", " if index else "{"
+        key = separator + json.dumps(name, ensure_ascii=False) + ":"
+        pieces.append(FixedText(text=key))
+        pieces.append(FixedText(text=" ", forced=False))
         pieces.append(build_value_piece(spec.type, limits))
-        prefix = ""
     pieces.append(FixedText(text="}"))
     return SequenceGrammar(pieces=tuple(pieces))
 
