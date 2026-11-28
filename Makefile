@@ -1,8 +1,10 @@
 PYTHON = uv run python
 PACKAGE = src
 # Extra CLI options: make run ARGS="--input path/to/tests.json"
-ARGS ?=
-
+ARGS = --functions_definition data/input/functions_definition.json \
+		--input data/input/function_calling_tests.json \
+		--output data/output/function_calls.json \
+		--debug
 .PHONY: install run debug clean lint lint-strict test
 
 install:

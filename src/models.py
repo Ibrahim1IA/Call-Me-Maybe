@@ -5,7 +5,7 @@ from typing import Literal, TypeAlias
 from pydantic import BaseModel, ConfigDict
 
 ParamType: TypeAlias = Literal["number", "integer", "string", "boolean"]
-"""Closed set of supported types; extend it with constraints.registry."""
+"""Closed set of supported types; extend it in constraints/grammar.py."""
 
 ArgValue: TypeAlias = bool | int | float | str
 """Python value of one generated argument."""

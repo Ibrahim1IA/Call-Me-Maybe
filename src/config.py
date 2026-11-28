@@ -1,37 +1,39 @@
-"""Runtime configuration: paths, model name and generation bounds."""
+"""Runtime configuration and command-line parsing."""
 
+import argparse
+from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
 DEFAULT_FUNCTIONS_PATH = Path("data/input/functions_definition.json")
 DEFAULT_INPUT_PATH = Path("data/input/function_calling_tests.json")
-DEFAULT_OUTPUT_PATH = Path("data/output/function_calling_results.json")
+DEFAULT_OUTPUT_PATH = Path("data/output/function_calling.json")
 DEFAULT_MODEL_NAME = "Qwen/Qwen3-0.6B"
 
 
 class Limits(BaseModel):
     """Upper bounds that keep every generation finite.
 
-    The default values are placeholders: tune them with measurements.
+    The per-piece bounds make every grammar finite, so generation always
+    ends on its own, within SequenceGrammar.max_length() characters. No
+    token budget is needed. The default values are placeholders: tune
+    them with measurements.
 
     Attributes:
-        max_string_chars: Longest string value, quotes excluded.
+        max_string_chars: Longest string value, quotes excluded, escapes
+            counted as written.
         max_number_chars: Longest number literal, sign included.
-        max_new_tokens: Token budget of one generation, forced tokens
-            included. When it is reached, the generator switches to
-            forced closing.
     """
 
     model_config = ConfigDict(frozen=True)
 
     max_string_chars: int = Field(default=256, gt=0)
     max_number_chars: int = Field(default=32, gt=0)
-    max_new_tokens: int = Field(default=160, gt=0)
 
 
 class Config(BaseModel):
-    """Everything the program needs to run, built by src.cli.
+    """Everything the program needs to run.
 
     Attributes:
         functions_path: Path of the function definitions file.
@@ -39,7 +41,7 @@ class Config(BaseModel):
         output_path: Path of the results file to write.
         model_name: Model identifier passed to the SDK.
         limits: Generation bounds.
-        debug: Print generation traces and full tracebacks.
+        debug: Print each generation step and full tracebacks.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -50,3 +52,50 @@ class Config(BaseModel):
     model_name: str = DEFAULT_MODEL_NAME
     limits: Limits = Field(default_factory=Limits)
     debug: bool = False
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the argument parser.
+
+    Options, with the exact names required by the subject:
+    --functions_definition, --input and --output, each defaulting to the
+    matching DEFAULT_* constant above. A --debug flag is a useful extra.
+
+    Returns:
+        The configured parser.
+    """
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--functions_definition", type=Path, default=DEFAULT_FUNCTIONS_PATH
+    )
+    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT_PATH)
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT_PATH)
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="print each generation step and full tracebacks",
+    )
+    return parser
+
+
+def parse_config(argv: Sequence[str] | None = None) -> Config:
+    """Parse command-line arguments into a Config.
+
+    argparse exits by itself (SystemExit) after printing the usage when
+    arguments are invalid. That is a clean exit, not a crash: do not
+    swallow it in a broad except.
+
+    Args:
+        argv: Arguments without the program name; None means sys.argv.
+
+    Returns:
+        The frozen configuration.
+    """
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return Config(
+        functions_path=args.functions_definition,
+        input_path=args.input,
+        output_path=args.output,
+        debug=args.debug,
+    )

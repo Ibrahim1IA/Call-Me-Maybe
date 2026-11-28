@@ -1,0 +1,2478 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Phase 6 — Décodage contraint</title>
+  <style>
+    :root {
+      --bg: #070c18;
+      --bg-soft: #0b1222;
+      --panel: #101a30;
+      --panel-2: #15213b;
+      --line: rgba(148, 163, 184, .18);
+      --line-strong: rgba(148, 163, 184, .32);
+      --text: #e8eef9;
+      --muted: #9aa9c1;
+      --faint: #66758e;
+      --lime: #a3e635;
+      --lime-soft: rgba(163, 230, 53, .12);
+      --cyan: #22d3ee;
+      --cyan-soft: rgba(34, 211, 238, .12);
+      --rose: #fb7185;
+      --rose-soft: rgba(251, 113, 133, .12);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, .12);
+      --radius: 20px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+        "Liberation Mono", monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 96px;
+    }
+
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 12% 5%, rgba(34, 211, 238, .13), transparent 28rem),
+        radial-gradient(circle at 88% 18%, rgba(163, 230, 53, .09), transparent 30rem),
+        linear-gradient(180deg, #080e1c 0%, var(--bg) 38%, #060a13 100%);
+      font-family: var(--sans);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, .025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, .025) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: linear-gradient(to bottom, black, transparent 85%);
+      z-index: -1;
+    }
+
+    a {
+      color: var(--cyan);
+    }
+
+    code,
+    pre {
+      font-family: var(--mono);
+    }
+
+    code {
+      font-size: .92em;
+      color: #d7f7ff;
+      background: rgba(34, 211, 238, .08);
+      border: 1px solid rgba(34, 211, 238, .14);
+      border-radius: 6px;
+      padding: .08em .38em;
+    }
+
+    pre code {
+      color: inherit;
+      background: none;
+      border: 0;
+      padding: 0;
+      font-size: inherit;
+    }
+
+    .skip-link {
+      position: fixed;
+      left: 16px;
+      top: -80px;
+      z-index: 100;
+      padding: 10px 16px;
+      color: #06101f;
+      background: var(--lime);
+      border-radius: 999px;
+      font-weight: 800;
+      text-decoration: none;
+      transition: top .2s ease;
+    }
+
+    .skip-link:focus {
+      top: 16px;
+    }
+
+    .wrap {
+      width: min(1160px, calc(100% - 40px));
+      margin-inline: auto;
+    }
+
+    .hero {
+      position: relative;
+      padding: 76px 0 62px;
+      overflow: hidden;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      width: 520px;
+      height: 520px;
+      right: -240px;
+      top: -260px;
+      border: 1px solid rgba(163, 230, 53, .18);
+      border-radius: 50%;
+      box-shadow:
+        0 0 0 70px rgba(163, 230, 53, .025),
+        0 0 0 140px rgba(34, 211, 238, .018);
+      pointer-events: none;
+    }
+
+    .hero .wrap {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(320px, .92fr);
+      gap: 48px;
+      align-items: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 22px;
+      color: var(--lime);
+      font-family: var(--mono);
+      font-size: .78rem;
+      font-weight: 700;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 34px;
+      height: 1px;
+      background: var(--lime);
+    }
+
+    h1 {
+      max-width: 760px;
+      margin: 0;
+      font-size: clamp(3rem, 7.2vw, 5.8rem);
+      line-height: .94;
+      letter-spacing: -.055em;
+      text-wrap: balance;
+    }
+
+    h1 .accent {
+      color: transparent;
+      background: linear-gradient(100deg, var(--lime), var(--cyan) 68%);
+      -webkit-background-clip: text;
+      background-clip: text;
+    }
+
+    .lead {
+      max-width: 660px;
+      margin: 26px 0 0;
+      color: #b9c5d8;
+      font-size: clamp(1.05rem, 1.7vw, 1.22rem);
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 30px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 17px;
+      color: var(--text);
+      background: rgba(148, 163, 184, .06);
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      font: inherit;
+      font-size: .92rem;
+      font-weight: 750;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform .15s ease, border-color .15s ease,
+        background .15s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      border-color: rgba(34, 211, 238, .55);
+      background: rgba(34, 211, 238, .08);
+    }
+
+    .btn:focus-visible,
+    .step-dot:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 3px;
+    }
+
+    .btn.primary {
+      color: #071018;
+      background: var(--lime);
+      border-color: var(--lime);
+    }
+
+    .btn.primary:hover {
+      background: #b6f25d;
+      border-color: #b6f25d;
+    }
+
+    .btn:disabled {
+      opacity: .38;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 38px;
+    }
+
+    .stat {
+      padding: 15px 16px;
+      background: rgba(255, 255, 255, .026);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    .stat strong {
+      display: block;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 1.25rem;
+      line-height: 1.2;
+    }
+
+    .stat span {
+      display: block;
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: .78rem;
+      line-height: 1.35;
+    }
+
+    .terminal {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(155deg, rgba(20, 32, 56, .96), rgba(8, 14, 27, .98));
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      box-shadow:
+        0 30px 90px rgba(0, 0, 0, .38),
+        inset 0 1px 0 rgba(255, 255, 255, .05);
+    }
+
+    .terminal::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(163, 230, 53, .05), transparent 35%);
+      pointer-events: none;
+    }
+
+    .terminal-bar {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, .022);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--faint);
+    }
+
+    .dot.red { background: #f87171; }
+    .dot.amber { background: #fbbf24; }
+    .dot.green { background: #4ade80; }
+
+    .terminal-title {
+      margin-left: auto;
+      color: var(--faint);
+      font-family: var(--mono);
+      font-size: .72rem;
+    }
+
+    .terminal pre {
+      position: relative;
+      margin: 0;
+      padding: 22px;
+      overflow-x: auto;
+      color: #d8e4f7;
+      font-size: clamp(.76rem, 1.2vw, .86rem);
+      line-height: 1.85;
+    }
+
+    .terminal .muted { color: var(--faint); }
+    .terminal .ok { color: var(--lime); }
+    .terminal .bad { color: var(--rose); }
+    .terminal .cyan { color: var(--cyan); }
+
+    .toc {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(7, 12, 24, .82);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(18px);
+    }
+
+    .toc .wrap {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      padding-block: 11px;
+      scrollbar-width: none;
+    }
+
+    .toc .wrap::-webkit-scrollbar {
+      display: none;
+    }
+
+    .toc a {
+      flex: 0 0 auto;
+      padding: 7px 11px;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: .71rem;
+      text-decoration: none;
+      transition: color .15s ease, background .15s ease,
+        border-color .15s ease;
+    }
+
+    .toc a:hover,
+    .toc a.active {
+      color: var(--text);
+      background: rgba(34, 211, 238, .075);
+      border-color: rgba(34, 211, 238, .2);
+    }
+
+    main {
+      display: block;
+    }
+
+    .section {
+      padding: 78px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .section-num {
+      flex: 0 0 auto;
+      color: var(--lime);
+      font-family: var(--mono);
+      font-size: .78rem;
+      letter-spacing: .1em;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: clamp(1.65rem, 3.7vw, 2.65rem);
+      line-height: 1.12;
+      letter-spacing: -.035em;
+      text-wrap: balance;
+    }
+
+    h3 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+      letter-spacing: -.01em;
+    }
+
+    .section-intro {
+      max-width: 780px;
+      margin: -4px 0 34px;
+      color: var(--muted);
+      font-size: 1.02rem;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      padding: 22px;
+      background: linear-gradient(155deg, rgba(21, 33, 59, .72), rgba(16, 26, 48, .58));
+      border: 1px solid var(--line);
+      border-radius: 16px;
+    }
+
+    .card p:last-child {
+      margin-bottom: 0;
+    }
+
+    .card .kicker {
+      margin-bottom: 10px;
+      color: var(--cyan);
+      font-family: var(--mono);
+      font-size: .72rem;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+
+    .pipeline {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1.16fr) 32px minmax(0, 1fr);
+      align-items: stretch;
+      margin-top: 30px;
+    }
+
+    .pipe-card {
+      padding: 20px;
+      background: rgba(255, 255, 255, .025);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+    }
+
+    .pipe-card strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: .98rem;
+    }
+
+    .pipe-card code {
+      display: inline-block;
+      margin-bottom: 12px;
+    }
+
+    .pipe-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: .88rem;
+    }
+
+    .pipe-arrow {
+      display: grid;
+      place-items: center;
+      color: var(--faint);
+      font-family: var(--mono);
+      font-size: 1.25rem;
+    }
+
+    .callout {
+      display: flex;
+      gap: 15px;
+      margin-top: 24px;
+      padding: 18px 20px;
+      background: var(--lime-soft);
+      border: 1px solid rgba(163, 230, 53, .22);
+      border-radius: 14px;
+    }
+
+    .callout-mark {
+      flex: 0 0 auto;
+      color: var(--lime);
+      font-family: var(--mono);
+      font-size: 1.15rem;
+      font-weight: 800;
+    }
+
+    .callout p {
+      margin: 0;
+      color: #d9e8bd;
+      font-size: .93rem;
+    }
+
+    .flow {
+      display: grid;
+      gap: 0;
+      max-width: 860px;
+      margin-top: 28px;
+    }
+
+    .flow-row {
+      display: grid;
+      grid-template-columns: 46px minmax(0, 1fr);
+      gap: 15px;
+      position: relative;
+    }
+
+    .flow-row:not(:last-child)::before {
+      content: "";
+      position: absolute;
+      left: 22px;
+      top: 43px;
+      bottom: -4px;
+      width: 1px;
+      background: linear-gradient(var(--line-strong), rgba(148, 163, 184, .06));
+    }
+
+    .flow-marker {
+      width: 46px;
+      height: 46px;
+      display: grid;
+      place-items: center;
+      align-self: start;
+      color: var(--lime);
+      background: #0d172b;
+      border: 1px solid rgba(163, 230, 53, .3);
+      border-radius: 50%;
+      font-family: var(--mono);
+      font-size: .76rem;
+      font-weight: 800;
+      z-index: 1;
+    }
+
+    .flow-body {
+      padding: 2px 0 27px;
+    }
+
+    .flow-body strong {
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .flow-body p {
+      margin: 0;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    .branch {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 4px 0 30px 61px;
+    }
+
+    .branch-card {
+      padding: 18px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, .022);
+    }
+
+    .branch-card.forced {
+      border-color: rgba(251, 191, 36, .27);
+      background: var(--amber-soft);
+    }
+
+    .branch-card.model {
+      border-color: rgba(34, 211, 238, .27);
+      background: var(--cyan-soft);
+    }
+
+    .branch-card .tag {
+      display: inline-block;
+      margin-bottom: 8px;
+      font-family: var(--mono);
+      font-size: .69rem;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .branch-card.forced .tag { color: var(--amber); }
+    .branch-card.model .tag { color: var(--cyan); }
+
+    .branch-card p {
+      margin: 0;
+      color: #c8d3e5;
+      font-size: .88rem;
+    }
+
+    .formula {
+      margin: 26px 0;
+      padding: 24px 18px;
+      color: #dff8ff;
+      background:
+        linear-gradient(135deg, rgba(34, 211, 238, .07), rgba(163, 230, 53, .045));
+      border: 1px solid rgba(34, 211, 238, .19);
+      border-radius: 16px;
+      font-family: var(--mono);
+      font-size: clamp(.86rem, 2vw, 1.15rem);
+      text-align: center;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .formula .op { color: var(--faint); }
+    .formula .good { color: var(--lime); }
+    .formula .bad { color: var(--rose); }
+
+    pre.code {
+      margin: 20px 0 0;
+      padding: 21px;
+      overflow-x: auto;
+      color: #d9e6f8;
+      background: #070d19;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      font-size: clamp(.76rem, 1.25vw, .86rem);
+      line-height: 1.75;
+      tab-size: 4;
+    }
+
+    pre.code .comment { color: #66758e; }
+    pre.code .kw { color: #f0abfc; }
+    pre.code .fn { color: #67e8f9; }
+    pre.code .str { color: #bef264; }
+    pre.code .num { color: #fcd34d; }
+
+    .demo-shell {
+      overflow: hidden;
+      background: linear-gradient(160deg, rgba(17, 28, 51, .92), rgba(8, 14, 27, .96));
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, .28);
+    }
+
+    .demo-top {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, .022);
+    }
+
+    .demo-title {
+      margin-right: auto;
+      font-family: var(--mono);
+      font-size: .8rem;
+      font-weight: 700;
+      letter-spacing: .04em;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: .66rem;
+      font-weight: 800;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+    }
+
+    .badge.model {
+      color: var(--cyan);
+      background: var(--cyan-soft);
+      border: 1px solid rgba(34, 211, 238, .22);
+    }
+
+    .badge.forced {
+      color: var(--amber);
+      background: var(--amber-soft);
+      border: 1px solid rgba(251, 191, 36, .22);
+    }
+
+    .badge.complete {
+      color: var(--lime);
+      background: var(--lime-soft);
+      border: 1px solid rgba(163, 230, 53, .22);
+    }
+
+    .demo-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(280px, .72fr);
+    }
+
+    .demo-main {
+      min-width: 0;
+      padding: 20px;
+      border-right: 1px solid var(--line);
+    }
+
+    .context-line {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 14px;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .context-label {
+      color: var(--faint);
+      font-family: var(--mono);
+      font-size: .7rem;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .context-value {
+      color: var(--lime);
+      font-family: var(--mono);
+      font-size: .92rem;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+    }
+
+    .logit-table {
+      width: 100%;
+      min-width: 540px;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: .75rem;
+    }
+
+    .logit-table th {
+      padding: 10px 11px;
+      color: var(--faint);
+      background: rgba(255, 255, 255, .025);
+      border-bottom: 1px solid var(--line);
+      font-size: .63rem;
+      letter-spacing: .09em;
+      text-align: left;
+      text-transform: uppercase;
+    }
+
+    .logit-table td {
+      padding: 8px 11px;
+      border-bottom: 1px solid rgba(148, 163, 184, .09);
+      vertical-align: middle;
+    }
+
+    .logit-table tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .logit-table tr.chosen {
+      background: var(--lime-soft);
+      box-shadow: inset 3px 0 0 var(--lime);
+    }
+
+    .logit-table tr.tempting {
+      background: rgba(251, 113, 133, .055);
+    }
+
+    .logit-table tr.is-forced {
+      background: var(--amber-soft);
+      box-shadow: inset 3px 0 0 var(--amber);
+    }
+
+    .token-text {
+      color: #d9e6f8;
+      white-space: pre;
+    }
+
+    .logit-table tr.chosen .token-text {
+      color: var(--lime);
+      font-weight: 800;
+    }
+
+    .muted {
+      color: var(--muted);
+    }
+
+    .faint {
+      color: var(--faint);
+    }
+
+    .neg-inf {
+      color: var(--rose);
+    }
+
+    .allowed {
+      color: var(--lime);
+      font-weight: 800;
+    }
+
+    .refused {
+      color: var(--rose);
+      font-weight: 800;
+    }
+
+    .choice-label {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      color: #0a1321;
+      background: var(--lime);
+      border-radius: 999px;
+      font-size: .58rem;
+      font-weight: 900;
+      letter-spacing: .03em;
+      text-transform: uppercase;
+      vertical-align: 1px;
+    }
+
+    .tempt-label {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      color: #2a0b12;
+      background: var(--rose);
+      border-radius: 999px;
+      font-size: .58rem;
+      font-weight: 900;
+      letter-spacing: .03em;
+      text-transform: uppercase;
+      vertical-align: 1px;
+    }
+
+    .demo-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-top: 16px;
+    }
+
+    .demo-controls .btn {
+      min-height: 38px;
+      padding: 7px 13px;
+      font-size: .8rem;
+    }
+
+    .step-dot {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      color: var(--muted);
+      background: transparent;
+      border: 1px solid var(--line-strong);
+      border-radius: 50%;
+      font-family: var(--mono);
+      font-size: .62rem;
+      cursor: pointer;
+    }
+
+    .step-dot.current {
+      color: #071018;
+      background: var(--lime);
+      border-color: var(--lime);
+      font-weight: 900;
+    }
+
+    .step-dot.done {
+      color: var(--lime);
+      border-color: rgba(163, 230, 53, .45);
+    }
+
+    .demo-side {
+      padding: 20px;
+      background: rgba(255, 255, 255, .014);
+    }
+
+    .side-block + .side-block {
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+    }
+
+    .side-label {
+      margin: 0 0 7px;
+      color: var(--faint);
+      font-family: var(--mono);
+      font-size: .66rem;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+
+    .output-box {
+      min-height: 68px;
+      margin: 0;
+      padding: 13px;
+      overflow-wrap: anywhere;
+      color: var(--lime);
+      background: #070d19;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      font-family: var(--mono);
+      font-size: .82rem;
+      white-space: pre-wrap;
+    }
+
+    .state-box {
+      padding: 11px 13px;
+      color: #d7e6fa;
+      background: rgba(34, 211, 238, .045);
+      border: 1px solid rgba(34, 211, 238, .12);
+      border-radius: 11px;
+      font-family: var(--mono);
+      font-size: .71rem;
+      line-height: 1.7;
+      overflow-wrap: anywhere;
+    }
+
+    .state-box .arrow {
+      color: var(--faint);
+    }
+
+    .explanation {
+      min-height: 116px;
+      margin: 0;
+      color: #c1cee1;
+      font-size: .86rem;
+    }
+
+    .demo-footnote {
+      margin: 12px 0 0;
+      color: var(--faint);
+      font-size: .76rem;
+    }
+
+    .counter-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .counter {
+      padding: 9px 11px;
+      background: rgba(255, 255, 255, .025);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+    }
+
+    .counter span {
+      display: block;
+      color: var(--faint);
+      font-family: var(--mono);
+      font-size: .58rem;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .counter strong {
+      font-family: var(--mono);
+      font-size: .92rem;
+    }
+
+    .crossing-demo {
+      display: grid;
+      gap: 18px;
+      margin-top: 26px;
+      padding: 22px;
+      background: rgba(255, 255, 255, .022);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+    }
+
+    .token-strip {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .token-chip {
+      padding: 10px 14px;
+      background: #070d19;
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
+      font-family: var(--mono);
+      font-size: .9rem;
+      white-space: pre;
+    }
+
+    .token-chip .a {
+      color: var(--lime);
+      font-weight: 900;
+    }
+
+    .token-chip .b {
+      color: var(--cyan);
+      font-weight: 900;
+    }
+
+    .pieces-row {
+      display: grid;
+      grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+      gap: 12px;
+    }
+
+    .piece-box {
+      padding: 14px;
+      background: rgba(255, 255, 255, .022);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    .piece-box span {
+      display: block;
+      margin-bottom: 7px;
+      color: var(--faint);
+      font-family: var(--mono);
+      font-size: .64rem;
+      letter-spacing: .07em;
+      text-transform: uppercase;
+    }
+
+    .piece-box strong {
+      font-family: var(--mono);
+      font-size: .9rem;
+      font-weight: 700;
+    }
+
+    .piece-box.a {
+      border-color: rgba(163, 230, 53, .28);
+    }
+
+    .piece-box.a strong { color: var(--lime); }
+
+    .piece-box.b {
+      border-color: rgba(34, 211, 238, .28);
+    }
+
+    .piece-box.b strong { color: var(--cyan); }
+
+    .crossing-note {
+      margin: 0;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    .string-demo {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 18px;
+      align-items: center;
+      margin-top: 24px;
+      padding: 22px;
+      background: rgba(255, 255, 255, .022);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+    }
+
+    .string-visual {
+      min-width: 0;
+    }
+
+    .string-value {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 15px;
+      font-family: var(--mono);
+      font-size: 1.05rem;
+    }
+
+    .quote {
+      color: var(--cyan);
+      font-weight: 900;
+    }
+
+    .slot {
+      display: inline-grid;
+      place-items: center;
+      min-width: 31px;
+      height: 34px;
+      padding: 0 6px;
+      color: var(--text);
+      background: rgba(34, 211, 238, .065);
+      border: 1px solid rgba(34, 211, 238, .2);
+      border-radius: 7px;
+      font-family: var(--mono);
+    }
+
+    .slot.empty {
+      color: var(--faint);
+      background: transparent;
+      border-style: dashed;
+    }
+
+    .slot.locked {
+      color: var(--lime);
+      background: var(--lime-soft);
+      border-color: rgba(163, 230, 53, .3);
+    }
+
+    .string-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .string-actions .btn {
+      min-height: 38px;
+      padding: 7px 12px;
+      font-size: .78rem;
+    }
+
+    .string-message {
+      grid-column: 1 / -1;
+      min-height: 24px;
+      margin: 0;
+      padding-top: 2px;
+      color: var(--muted);
+      font-size: .86rem;
+    }
+
+    .string-message.error { color: var(--rose); }
+    .string-message.success { color: var(--lime); }
+
+    .shake {
+      animation: shake .3s ease;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+
+    .test-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 13px;
+      margin-top: 26px;
+    }
+
+    .test-card {
+      position: relative;
+      padding: 18px;
+      background: rgba(255, 255, 255, .022);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    .test-card::before {
+      content: "PASS";
+      position: absolute;
+      top: 13px;
+      right: 13px;
+      padding: 2px 6px;
+      color: var(--lime);
+      background: var(--lime-soft);
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: .54rem;
+      font-weight: 900;
+      letter-spacing: .06em;
+    }
+
+    .test-card .test-number {
+      margin-bottom: 10px;
+      color: var(--faint);
+      font-family: var(--mono);
+      font-size: .65rem;
+    }
+
+    .test-card strong {
+      display: block;
+      margin-bottom: 6px;
+      padding-right: 38px;
+      font-size: .88rem;
+    }
+
+    .test-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: .78rem;
+      line-height: 1.5;
+    }
+
+    .terminal-output {
+      margin-top: 18px;
+    }
+
+    .file-map {
+      display: grid;
+      gap: 9px;
+      margin-top: 24px;
+    }
+
+    .file-row {
+      display: grid;
+      grid-template-columns: minmax(190px, .55fr) minmax(0, 1fr);
+      gap: 16px;
+      padding: 13px 16px;
+      background: rgba(255, 255, 255, .022);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+    }
+
+    .file-row code {
+      justify-self: start;
+      color: var(--cyan);
+      background: none;
+      border: 0;
+      padding: 0;
+      font-size: .82rem;
+    }
+
+    .file-row span {
+      color: var(--muted);
+      font-size: .84rem;
+    }
+
+    .next-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 20px;
+      align-items: center;
+      margin-top: 28px;
+      padding: 24px;
+      background:
+        linear-gradient(130deg, rgba(163, 230, 53, .1), rgba(34, 211, 238, .055));
+      border: 1px solid rgba(163, 230, 53, .22);
+      border-radius: 16px;
+    }
+
+    .next-card h3 {
+      margin-bottom: 5px;
+    }
+
+    .next-card p {
+      margin: 0;
+      color: #c8d7b5;
+      font-size: .9rem;
+    }
+
+    .next-card .step {
+      color: var(--lime);
+      font-family: var(--mono);
+      font-size: 1.5rem;
+      font-weight: 800;
+    }
+
+    .notes {
+      display: grid;
+      gap: 10px;
+      margin: 24px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .notes li {
+      position: relative;
+      padding-left: 22px;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    .notes li::before {
+      content: "→";
+      position: absolute;
+      left: 0;
+      color: var(--cyan);
+      font-family: var(--mono);
+    }
+
+    footer {
+      padding: 34px 0 48px;
+      color: var(--faint);
+      font-size: .78rem;
+    }
+
+    footer .wrap {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    footer a {
+      color: var(--muted);
+    }
+
+    @media (max-width: 920px) {
+      .hero .wrap {
+        grid-template-columns: 1fr;
+      }
+
+      .terminal {
+        max-width: 680px;
+      }
+
+      .demo-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .demo-main {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .test-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 720px) {
+      .wrap {
+        width: min(100% - 28px, 1160px);
+      }
+
+      .hero {
+        padding-top: 52px;
+      }
+
+      .hero-stats {
+        grid-template-columns: 1fr;
+      }
+
+      .section {
+        padding: 60px 0;
+      }
+
+      .pipeline {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .pipe-arrow {
+        transform: rotate(90deg);
+        min-height: 22px;
+      }
+
+      .grid-2,
+      .branch,
+      .pieces-row,
+      .string-demo {
+        grid-template-columns: 1fr;
+      }
+
+      .branch {
+        margin-left: 0;
+      }
+
+      .file-row {
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
+
+      .next-card {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 520px) {
+      h1 {
+        font-size: clamp(2.6rem, 14vw, 4rem);
+      }
+
+      .section-head {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .test-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .demo-controls .btn {
+        flex: 1 1 auto;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+
+      *,
+      *::before,
+      *::after {
+        animation-duration: .01ms !important;
+        transition-duration: .01ms !important;
+      }
+    }
+
+    @media print {
+      :root {
+        --text: #101827;
+        --muted: #3f4c61;
+        --faint: #65718a;
+        --line: rgba(15, 23, 42, .16);
+        --line-strong: rgba(15, 23, 42, .28);
+        --panel: #f8fafc;
+        --panel-2: #f1f5f9;
+      }
+
+      body {
+        background: white;
+        color: var(--text);
+      }
+
+      body::before,
+      .toc,
+      .hero-actions,
+      .demo-controls,
+      .string-actions,
+      .skip-link {
+        display: none !important;
+      }
+
+      .hero,
+      .section {
+        padding: 30px 0;
+      }
+
+      .terminal,
+      .demo-shell,
+      .card,
+      .pipe-card,
+      .test-card,
+      .crossing-demo,
+      .string-demo {
+        box-shadow: none;
+        break-inside: avoid;
+      }
+
+      .terminal pre,
+      pre.code,
+      .output-box,
+      .state-box {
+        background: #f8fafc;
+        color: #172033;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
+
+  <header class="hero">
+    <div class="wrap">
+      <div>
+        <div class="eyebrow">call me maybe · étape 6</div>
+        <h1>Décodage <span class="accent">contraint</span></h1>
+        <p class="lead">
+          Comment obliger un modèle à produire du JSON valide, token après
+          token, sans jamais lui faire confiance sur la syntaxe.
+        </p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#demo">Essayer la démo interactive</a>
+          <a class="btn" href="phase6-decoding.html" download>
+            Télécharger ce HTML
+          </a>
+        </div>
+        <div class="hero-stats" aria-label="Chiffres clés de l'étape 6">
+          <div class="stat">
+            <strong>1000</strong>
+            <span>générations aléatoires validées</span>
+          </div>
+          <div class="stat">
+            <strong>30</strong>
+            <span>tests du projet au vert</span>
+          </div>
+          <div class="stat">
+            <strong>0</strong>
+            <span>sortie invalide avec le faux modèle</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="terminal" aria-label="Exemple de trace de décodage">
+        <div class="terminal-bar">
+          <span class="dot red"></span>
+          <span class="dot amber"></span>
+          <span class="dot green"></span>
+          <span class="terminal-title">decoding.log</span>
+        </div>
+        <pre><span class="muted">grammar </span> NumberPiece(a)
+<span class="muted">context </span> <span class="ok">{"a": </span>
+<span class="muted">logits  </span> [1.2, <span class="cyan">4.8</span>, 5.2, 0.2, 6.0, 4.4, 6.1, 3.5, 3.0]
+<span class="muted">mask    </span> [ 0 ,  <span class="ok">1</span> ,  0 ,  0 ,  0 ,  1 ,  0 ,  0 ,  1 ]
+<span class="muted">choose  </span> <span class="ok">"4"</span>          <span class="muted">// seul le texte complet compte</span>
+<span class="muted">next    </span> NumberPiece(a)
+<span class="muted">context </span> <span class="ok">{"a": 4</span></pre>
+      </div>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="Sommaire">
+    <div class="wrap">
+      <a href="#principe">Principe</a>
+      <a href="#boucle">Boucle</a>
+      <a href="#masque">Masque</a>
+      <a href="#demo">Démo</a>
+      <a href="#frontieres">Frontières</a>
+      <a href="#forces">Forcés + borne</a>
+      <a href="#tests">Tests</a>
+      <a href="#fichiers">Fichiers</a>
+      <a href="#suite">Suite</a>
+    </div>
+  </nav>
+
+  <main id="contenu">
+    <section class="section" id="principe">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="section-num">01</span>
+          <h2>Deux générations, une seule sortie valide</h2>
+        </div>
+        <p class="section-intro">
+          Une requête utilisateur produit d'abord un nom de fonction, puis
+          l'objet JSON de ses arguments. Chaque génération possède sa propre
+          grammaire : le modèle ne peut écrire que ce que le schéma autorise.
+        </p>
+
+        <div class="pipeline" aria-label="Pipeline en deux générations">
+          <div class="pipe-card">
+            <strong>Contexte encodé</strong>
+            <code>prompt_ids</code>
+            <p>
+              La demande naturelle, le catalogue des fonctions et les
+              marqueurs du format chat.
+            </p>
+          </div>
+          <div class="pipe-arrow" aria-hidden="true">→</div>
+          <div class="pipe-card">
+            <strong>Génération 1 — sélection</strong>
+            <code>NameChoice + '"'</code>
+            <p>
+              Le modèle choisit un nom parmi les fonctions connues. La
+              grammaire refuse tout nom inventé.
+            </p>
+          </div>
+          <div class="pipe-arrow" aria-hidden="true">→</div>
+          <div class="pipe-card">
+            <strong>Génération 2 — arguments</strong>
+            <code>{"clé": valeur, ...}</code>
+            <p>
+              Seuls les paramètres du schéma, dans l'ordre, avec les bons
+              types et la bonne ponctuation.
+            </p>
+          </div>
+        </div>
+
+        <div class="callout">
+          <span class="callout-mark">≠</span>
+          <p>
+            Le modèle propose des scores ; la grammaire décide de ce qui est
+            légal. La validité finale ne dépend donc pas de la qualité du
+            modèle, mais de la correction des pièces et de la boucle de
+            décodage.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="boucle">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="section-num">02</span>
+          <h2>La boucle de décodage</h2>
+        </div>
+        <p class="section-intro">
+          À chaque itération, soit le texte est imposé par la grammaire et on
+          l'ajoute directement, soit on demande un nouveau vecteur de logits
+          au modèle pour choisir le prochain token.
+        </p>
+
+        <div class="flow">
+          <div class="flow-row">
+            <div class="flow-marker">01</div>
+            <div class="flow-body">
+              <strong>La grammaire est-elle complète ?</strong>
+              <p>
+                Oui : on arrête et on renvoie le texte, les ids et le nombre
+                d'appels modèle. Non : on continue.
+              </p>
+            </div>
+          </div>
+          <div class="flow-row">
+            <div class="flow-marker">02</div>
+            <div class="flow-body">
+              <strong>Y a-t-il un texte forcé ?</strong>
+              <p>
+                Une pièce fixe comme <code>{"a": </code> ou une fermeture de
+                chaîne impose la suite. Aucun appel modèle n'est nécessaire.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="branch">
+          <div class="branch-card forced">
+            <div class="tag">Oui · forcé</div>
+            <h3>Encodage direct</h3>
+            <p>
+              <code>backend.encode(forced)</code> fournit les ids, puis
+              <code>grammar.advance_text(forced)</code> avance l'état.
+            </p>
+          </div>
+          <div class="branch-card model">
+            <div class="tag">Non · choix</div>
+            <h3>Logits + masque</h3>
+            <p>
+              <code>next_logits</code> propose tous les tokens ;
+              <code>allowed_mask</code> retire les illégaux ; l'argmax choisit
+              parmi les restants.
+            </p>
+          </div>
+        </div>
+
+        <div class="flow">
+          <div class="flow-row">
+            <div class="flow-marker">03</div>
+            <div class="flow-body">
+              <strong>Avancer avec le texte du token</strong>
+              <p>
+                Pas seulement avec l'id : <code>advance_text</code> parcourt
+                chaque caractère. C'est ce qui permet à un token de traverser
+                deux pièces.
+              </p>
+            </div>
+          </div>
+          <div class="flow-row">
+            <div class="flow-marker">04</div>
+            <div class="flow-body">
+              <strong>Vérifier la borne</strong>
+              <p>
+                La longueur ne doit jamais dépasser
+                <code>grammar.max_length()</code>, mémorisée au départ. Une
+                violation signale un bug dans une pièce, pas un choix du modèle.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <pre class="code"><code><span class="comment"># Pseudo-code de la boucle réelle</span>
+<span class="kw">while</span> <span class="kw">not</span> grammar.is_complete():
+    forced = grammar.forced_text()
+
+    <span class="kw">if</span> forced <span class="kw">is not None</span>:
+        ids += backend.encode(forced)
+        grammar = grammar.advance_text(forced)
+    <span class="kw">else</span>:
+        logits = backend.next_logits(prompt_ids + ids)
+        mask = masker.allowed_mask(grammar)
+        token = pick_token(logits, mask)
+        grammar = grammar.advance_text(vocab.text_of(token))
+        ids.append(token)</code></pre>
+      </div>
+    </section>
+
+    <section class="section" id="masque">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="section-num">03</span>
+          <h2>Le masque, en détail</h2>
+        </div>
+        <p class="section-intro">
+          Un token est autorisé si et seulement si la grammaire accepte
+          <strong>tout son texte</strong>, pas seulement son premier caractère.
+          Le masque transforme les scores des tokens refusés en
+          <code>-inf</code>, puis l'argmax ne peut plus les choisir.
+        </p>
+
+        <div class="formula" aria-label="Formule du choix contraint">
+          token* <span class="op">=</span> argmax(
+          <span class="bad">logits</span>
+          <span class="op">+</span>
+          <span class="good">masque</span>
+          ) <span class="op">où</span> masque[i] <span class="op">=</span>
+          0 <span class="op">ou</span> <span class="bad">-∞</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="kicker">apply_mask</div>
+            <h3>Copier, puis remplir</h3>
+            <p>
+              Le tableau de logits d'origine reste intact. Seuls les scores
+              refusés deviennent <code>-inf</code>; les scores autorisés
+              gardent leur valeur, même s'ils sont négatifs.
+            </p>
+            <pre class="code"><code>masked = logits.copy()
+masked[~mask] = -np.inf
+<span class="kw">return</span> masked</code></pre>
+          </div>
+
+          <div class="card">
+            <div class="kicker">pick_token</div>
+            <h3>Un masque vide est une erreur</h3>
+            <p>
+              Un argmax sur un vecteur entièrement négatif renverrait
+              silencieusement l'id <code>0</code> avec NumPy. Le code vérifie
+              donc explicitement le masque avant de choisir.
+            </p>
+            <pre class="code"><code><span class="kw">if not</span> np.any(mask):
+    <span class="kw">raise</span> GenerationError(
+        <span class="str">"no token is allowed"</span>
+    )
+<span class="kw">return int</span>(np.argmax(apply_mask(logits, mask)))</code></pre>
+          </div>
+        </div>
+
+        <ul class="notes">
+          <li>
+            Les logits peuvent être plus longs que le vocabulaire utile :
+            la boucle les tronque à <code>vocab.size</code> avant le masque.
+          </li>
+          <li>
+            Les ids sans texte, les tokens spéciaux et les fragments UTF-8
+            invalides sont exclus par le vocabulaire.
+          </li>
+          <li>
+            Le premier jet ne met pas les masques en cache. On mesure avant
+            d'optimiser : le coût du masque doit être comparé à celui d'un
+            appel modèle.
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="demo">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="section-num">04</span>
+          <h2>Démo interactive</h2>
+        </div>
+        <p class="section-intro">
+          Suivons la génération de <code>{"a": 4, "b": 3}</code>. À chaque
+          étape, le tableau montre les logits bruts, le masque calculé par la
+          grammaire et le score effectivement visible par l'argmax.
+        </p>
+
+        <div class="demo-shell" id="demo-shell">
+          <div class="demo-top">
+            <div class="demo-title">fn_add_numbers · arguments</div>
+            <span class="badge model" id="step-kind">appel modèle</span>
+            <span class="badge complete" id="demo-progress">étape 1 / 5</span>
+          </div>
+
+          <div class="demo-grid">
+            <div class="demo-main">
+              <div class="context-line">
+                <span class="context-label">contexte</span>
+                <span class="context-value" id="demo-context" aria-live="polite"></span>
+              </div>
+
+              <div class="table-scroll">
+                <table class="logit-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">id</th>
+                      <th scope="col">texte du token</th>
+                      <th scope="col">logit brut</th>
+                      <th scope="col">masque</th>
+                      <th scope="col">logit masqué</th>
+                    </tr>
+                  </thead>
+                  <tbody id="logit-body"></tbody>
+                </table>
+              </div>
+
+              <div class="demo-controls">
+                <button class="btn" type="button" id="demo-prev">Précédent</button>
+                <button class="btn primary" type="button" id="demo-next">Suivant</button>
+                <button class="btn" type="button" id="demo-play">Lecture</button>
+                <button class="btn" type="button" id="demo-reset">Réinitialiser</button>
+                <div id="step-dots" aria-label="Étapes de la démo"></div>
+              </div>
+            </div>
+
+            <aside class="demo-side">
+              <div class="side-block">
+                <p class="side-label">Texte généré</p>
+                <pre class="output-box" id="demo-output" aria-live="polite"></pre>
+              </div>
+
+              <div class="side-block">
+                <p class="side-label">État de la grammaire</p>
+                <div class="state-box">
+                  <span id="demo-state-before"></span>
+                  <span class="arrow"> → </span>
+                  <span id="demo-state-after"></span>
+                </div>
+              </div>
+
+              <div class="side-block">
+                <div class="counter-row">
+                  <div class="counter">
+                    <span>appels modèle</span>
+                    <strong id="demo-calls">0</strong>
+                  </div>
+                  <div class="counter">
+                    <span>tokens ajoutés</span>
+                    <strong id="demo-tokens">0</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="side-block">
+                <p class="side-label">Ce qui se passe</p>
+                <p class="explanation" id="demo-explanation"></p>
+              </div>
+            </aside>
+          </div>
+        </div>
+        <p class="demo-footnote">
+          Démo pédagogique : les tokens, les logits et le découpage du segment
+          fixe sont simplifiés. Le vrai tokenizer peut produire une autre
+          frontière ; c'est justement pourquoi la grammaire lit le texte
+          caractère par caractère.
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="frontieres">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="section-num">05</span>
+          <h2>Un token n'est pas une frontière grammaticale</h2>
+        </div>
+        <p class="section-intro">
+          La tokenisation du modèle ne connaît pas le JSON. Un même token peut
+          fermer un nombre et commencer le segment suivant. C'est pourquoi la
+          grammaire avance caractère par caractère.
+        </p>
+
+        <div class="crossing-demo">
+          <div class="token-strip">
+            <span class="faint">Token produit par le modèle :</span>
+            <span class="token-chip"><span class="a">4</span><span class="b">,</span></span>
+            <span class="faint">→ le texte est parcouru par <code>advance_text</code></span>
+          </div>
+
+          <div class="pieces-row">
+            <div class="piece-box a">
+              <span>Pièce courante</span>
+              <strong>NumberPiece(a)</strong>
+            </div>
+            <div class="piece-box b">
+              <span>Pièce suivante</span>
+              <strong>FixedText(', "b": ')</strong>
+            </div>
+          </div>
+
+          <p class="crossing-note">
+            Le caractère <strong class="allowed">4</strong> termine le nombre.
+            Le caractère <strong style="color: var(--cyan)">,</strong> traverse
+            ensuite la pièce complète, entre dans la pièce fixe suivante et y
+            consomme la virgule. Le reste du segment fixe pourra être forcé.
+          </p>
+        </div>
+
+        <div class="callout">
+          <span class="callout-mark">UTF-8</span>
+          <p>
+            Certains tokens de Qwen3 sont des fragments d'un caractère
+            multi-octets : ils ne décodent pas en texte seuls. Ils sont exclus
+            du vocabulaire de génération, comme les tokens spéciaux. Sans
+            cela, la grammaire ne pourrait pas juger un demi-caractère.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="forces">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="section-num">06</span>
+          <h2>Segments forcés et borne de longueur</h2>
+        </div>
+        <p class="section-intro">
+          Deux mécanismes rendent la génération plus rapide et garantissent
+          qu'elle se termine : les segments imposés évitent des appels modèle,
+          et les bornes de chaque pièce rendent la grammaire finie.
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="kicker">append_forced</div>
+            <h3>Zéro appel modèle</h3>
+            <p>
+              Le texte forcé est encodé avec la tokenisation canonique du
+              backend, puis la grammaire avance exactement de ce texte. Si
+              elle le refuse, le code lève <code>GenerationError</code>.
+            </p>
+            <pre class="code"><code>next_grammar = grammar.advance_text(text)
+<span class="kw">if</span> next_grammar <span class="kw">is None</span>:
+    <span class="kw">raise</span> GenerationError(...)
+ids = backend.encode(text)
+<span class="kw">return</span> ids, next_grammar</code></pre>
+          </div>
+
+          <div class="card">
+            <div class="kicker">max_length</div>
+            <h3>Une génération finie</h3>
+            <p>
+              Chaque pièce connaît le nombre maximal de caractères qu'il lui
+              reste possible d'accepter. La somme donne la borne initiale de
+              toute la génération. Chaque token ajoute au moins un caractère :
+              la boucle ne peut donc pas être infinie.
+            </p>
+            <pre class="code"><code>max_length = grammar.max_length()
+<span class="comment"># ... à chaque étape ...</span>
+<span class="kw">if</span> text_length &gt; max_length:
+    <span class="kw">raise</span> GenerationError(...)</code></pre>
+          </div>
+        </div>
+
+        <div class="string-demo" id="string-demo">
+          <div class="string-visual">
+            <div class="string-value" id="string-value" aria-live="polite"></div>
+            <div class="string-actions">
+              <button class="btn" type="button" id="string-try">
+                Essayer d'ajouter « d »
+              </button>
+              <button class="btn primary" type="button" id="string-close">
+                Ajouter la fermeture forcée
+              </button>
+              <button class="btn" type="button" id="string-reset">
+                Réinitialiser
+              </button>
+            </div>
+          </div>
+          <div>
+            <p class="side-label">StringPiece(max_chars = 5)</p>
+            <p class="muted" style="margin: 0; font-size: .85rem">
+              Les cinq caractères de contenu sont déjà écrits. À la borne, la
+              grammaire n'accepte plus qu'un seul caractère : le guillemet
+              fermant, imposé.
+            </p>
+          </div>
+          <p class="string-message" id="string-message">
+            Clique sur un bouton pour tester la transition.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="tests">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="section-num">07</span>
+          <h2>Les tests de la phase 6</h2>
+        </div>
+        <p class="section-intro">
+          Le faux modèle <code>RandomBackend</code> prouve que la validité ne
+          vient pas du modèle : ses logits sont aléatoires, mais toutes les
+          sorties restent conformes à la grammaire.
+        </p>
+
+        <div class="test-grid">
+          <div class="test-card">
+            <div class="test-number">TEST 01</div>
+            <strong>1000 sorties valides</strong>
+            <p>
+              Number, integer, string et boolean : JSON parse, clés exactes et
+              types Python corrects à chaque génération.
+            </p>
+          </div>
+          <div class="test-card">
+            <div class="test-number">TEST 02</div>
+            <strong>Borne respectée</strong>
+            <p>
+              Même avec des chaînes aléatoires, le texte ne dépasse jamais le
+              <code>max_length()</code> initial de la grammaire.
+            </p>
+          </div>
+          <div class="test-card">
+            <div class="test-number">TEST 03</div>
+            <strong>Forcé sans modèle</strong>
+            <p>
+              La grammaire <code>{}</code> produit deux tokens avec zéro appel
+              modèle ; sur les arguments, les appels restent sous le nombre de
+              tokens.
+            </p>
+          </div>
+          <div class="test-card">
+            <div class="test-number">TEST 04</div>
+            <strong>Masque vide</strong>
+            <p>
+              Un masque entièrement faux lève <code>GenerationError</code> ;
+              le token 0 n'est jamais choisi silencieusement.
+            </p>
+          </div>
+        </div>
+
+        <div class="terminal terminal-output" aria-label="Résultat des tests">
+          <div class="terminal-bar">
+            <span class="dot red"></span>
+            <span class="dot amber"></span>
+            <span class="dot green"></span>
+            <span class="terminal-title">pytest · vérification finale</span>
+          </div>
+          <pre><span class="muted">$</span> .venv/bin/python -m pytest -q tests
+<span class="ok">..............................</span>                                  [100%]
+<span class="ok">30 passed</span>
+
+<span class="muted">$</span> .venv/bin/python -m flake8 src tests scripts
+<span class="muted">$</span> .venv/bin/python -m mypy . --warn-return-any \
+    --warn-unused-ignores --ignore-missing-imports \
+    --disallow-untyped-defs --check-untyped-defs
+<span class="ok">Success: no issues found in 25 source files</span></pre>
+        </div>
+
+        <ul class="notes">
+          <li>
+            Le test du masque vérifie aussi qu'<code>apply_mask</code> ne
+            modifie jamais les logits d'origine.
+          </li>
+          <li>
+            Le vocabulaire synthétique contient un token par caractère ASCII
+            imprimable, ce qui rend les tests indépendants du vrai modèle.
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="fichiers">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="section-num">08</span>
+          <h2>Les fichiers de l'étape 6</h2>
+        </div>
+
+        <div class="file-map">
+          <div class="file-row">
+            <code>src/decoding.py</code>
+            <span>
+              <code>apply_mask</code>, <code>MaskComputer</code>,
+              <code>pick_token</code>, <code>append_forced</code> et la boucle
+              <code>generate</code>.
+            </span>
+          </div>
+          <div class="file-row">
+            <code>tests/fake_backend.py</code>
+            <span>
+              <code>RandomBackend</code> : tokenisation gloutonne, logits
+              aléatoires reproductibles, aucun accès au vrai modèle.
+            </span>
+          </div>
+          <div class="file-row">
+            <code>tests/test_generation.py</code>
+            <span>
+              Cinq tests de la boucle, du masque, des segments forcés et de la
+              borne de longueur.
+            </span>
+          </div>
+          <div class="file-row">
+            <code>src/constraints/grammar.py</code>
+            <span>
+              La grammaire de séquence et les builders utilisés par la boucle :
+              <code>advance_text</code>, <code>forced_text</code>,
+              <code>max_length</code>.
+            </span>
+          </div>
+          <div class="file-row">
+            <code>docs/phase6-decoding.html</code>
+            <span>
+              Cette page autonome : aucune dépendance externe, aucun accès
+              réseau nécessaire.
+            </span>
+          </div>
+        </div>
+
+        <div class="next-card" id="suite">
+          <div>
+            <h3>Prochaine étape : brancher le vrai modèle</h3>
+            <p>
+              La phase 7 assemble le pipeline complet avec Qwen3 : prompts au
+              format chat, mesure de la taille des logits, chargement du
+              vocabulaire et deux générations par requête.
+            </p>
+          </div>
+          <div class="step">07</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>call me maybe · explication de la phase 6</span>
+      <span>
+        <a href="#contenu">Retour au contenu</a> ·
+        <a href="phase6-decoding.html" download>Télécharger le fichier</a>
+      </span>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const TOKENS = [
+        { id: 0, text: '{"a": ' },
+        { id: 1, text: "4" },
+        { id: 2, text: ', "b": ' },
+        { id: 3, text: "3" },
+        { id: 4, text: "}" },
+        { id: 5, text: "5" },
+        { id: 6, text: '"oops"' },
+        { id: 7, text: "true" },
+        { id: 8, text: "-" }
+      ];
+
+      const STEPS = [
+        {
+          kind: "forced",
+          before: "",
+          after: '{"a": ',
+          stateBefore: "Début",
+          stateAfter: "FixedText('{\"a\": ') · complet",
+          calls: 0,
+          chosen: 0,
+          logits: null,
+          mask: null,
+          explanation:
+            "La grammaire impose le début de l'objet et la clé « a ». " +
+            "Le texte est encodé directement : aucun logit n'est demandé au " +
+            "modèle, donc aucun appel modèle n'est compté. La pièce fixe est " +
+            "complète ; le prochain caractère fera avancer l'index."
+        },
+        {
+          kind: "model",
+          before: '{"a": ',
+          after: '{"a": 4',
+          stateBefore: "FixedText('{\"a\": ') · complet",
+          stateAfter: "NumberPiece(a)",
+          calls: 1,
+          chosen: 1,
+          logits: [1.2, 4.8, 0.7, 0.2, 0.5, 4.4, 6.1, 3.5, 3.0],
+          mask: [false, true, false, false, false, true, false, false, true],
+          explanation:
+            "Le modèle préfère « \"oops\" » avec 6.1, mais la grammaire attend " +
+            "un nombre. Les tokens « 4 », « 5 » et « - » sont des préfixes " +
+            "valides ; « 4 » a le meilleur score autorisé."
+        },
+        {
+          kind: "model",
+          before: '{"a": 4',
+          after: '{"a": 4, "b": ',
+          stateBefore: "NumberPiece(a) · complet",
+          stateAfter: "FixedText(', \"b\": ') · complet",
+          calls: 2,
+          chosen: 2,
+          logits: [0.9, 4.9, 5.2, 0.1, 6.0, 3.2, 6.1, 5.8, 0.2],
+          mask: [false, true, true, false, false, true, false, false, false],
+          explanation:
+            "Le nombre « a » est complet. Le token « } » semble attractif, " +
+            "mais le prochain segment fixe commence par une virgule. Le token " +
+            "« , \"b\": » traverse la fin du nombre et consomme toute la pièce " +
+            "fixe. Le prochain caractère entrera dans le second nombre."
+        },
+        {
+          kind: "model",
+          before: '{"a": 4, "b": ',
+          after: '{"a": 4, "b": 3',
+          stateBefore: "FixedText(', \"b\": ') · complet",
+          stateAfter: "NumberPiece(b)",
+          calls: 3,
+          chosen: 3,
+          logits: [0.5, 0.4, 1.1, 4.7, 4.4, 4.6, 6.2, 6.3, 2.9],
+          mask: [false, false, false, true, false, true, false, false, true],
+          explanation:
+            "Même situation pour « b ». « true » a le meilleur score brut, " +
+            "mais un booléen ne peut pas commencer un nombre. Parmi les " +
+            "préfixes numériques autorisés, « 3 » gagne."
+        },
+        {
+          kind: "model",
+          before: '{"a": 4, "b": 3',
+          after: '{"a": 4, "b": 3}',
+          stateBefore: "NumberPiece(b) · complet",
+          stateAfter: "FixedText('}') · complet",
+          calls: 4,
+          chosen: 4,
+          logits: [0.2, 1.0, 5.6, 4.9, 5.2, 4.8, 6.5, 6.4, 0.0],
+          mask: [false, true, false, true, true, true, false, false, false],
+          explanation:
+            "Le nombre « b » est complet. Le token « } » est accepté : il " +
+            "quitte le nombre, entre dans la pièce fixe finale et ferme " +
+            "l'objet. La grammaire est complète : la génération s'arrête."
+        }
+      ];
+
+      const $ = (selector) => document.querySelector(selector);
+      const $$ = (selector) => Array.from(document.querySelectorAll(selector));
+
+      const refs = {
+        body: $("#logit-body"),
+        context: $("#demo-context"),
+        output: $("#demo-output"),
+        stateBefore: $("#demo-state-before"),
+        stateAfter: $("#demo-state-after"),
+        calls: $("#demo-calls"),
+        tokens: $("#demo-tokens"),
+        explanation: $("#demo-explanation"),
+        kind: $("#step-kind"),
+        progress: $("#demo-progress"),
+        prev: $("#demo-prev"),
+        next: $("#demo-next"),
+        play: $("#demo-play"),
+        reset: $("#demo-reset"),
+        dots: $("#step-dots")
+      };
+
+      let currentStep = 0;
+      let timer = null;
+
+      const escapeHtml = (value) =>
+        value
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+
+      const formatLogit = (value) =>
+        value === null ? "—" : value.toFixed(1);
+
+      const buildDots = () => {
+        refs.dots.innerHTML = "";
+        STEPS.forEach((_, index) => {
+          const dot = document.createElement("button");
+          dot.type = "button";
+          dot.className = "step-dot";
+          dot.textContent = String(index + 1);
+          dot.setAttribute("aria-label", `Aller à l'étape ${index + 1}`);
+          dot.addEventListener("click", () => {
+            stopPlayback();
+            currentStep = index;
+            renderStep();
+          });
+          refs.dots.appendChild(dot);
+        });
+      };
+
+      const renderDots = () => {
+        $$(".step-dot").forEach((dot, index) => {
+          dot.classList.toggle("current", index === currentStep);
+          dot.classList.toggle("done", index < currentStep);
+          dot.setAttribute("aria-current", index === currentStep ? "step" : "false");
+        });
+      };
+
+      const renderStep = () => {
+        const step = STEPS[currentStep];
+        const chosen = TOKENS[step.chosen];
+        const isForced = step.kind === "forced";
+        const isComplete = currentStep === STEPS.length - 1;
+
+        refs.kind.className = `badge ${isForced ? "forced" : "model"}`;
+        refs.kind.textContent = isForced ? "aucun appel modèle" : "appel modèle";
+        refs.progress.textContent = `étape ${currentStep + 1} / ${STEPS.length}`;
+        refs.context.textContent = step.after;
+        refs.output.textContent = step.after;
+        refs.stateBefore.textContent = step.stateBefore;
+        refs.stateAfter.textContent = step.stateAfter;
+        refs.calls.textContent = String(step.calls);
+        refs.tokens.textContent = String(currentStep + 1);
+        refs.explanation.textContent = step.explanation;
+
+        let maxRefused = null;
+        if (step.logits) {
+          const refused = TOKENS
+            .filter((token) => !step.mask[token.id])
+            .map((token) => step.logits[token.id]);
+          maxRefused = refused.length ? Math.max(...refused) : null;
+        }
+
+        refs.body.innerHTML = TOKENS.map((token) => {
+          const allowed = step.mask ? step.mask[token.id] : null;
+          const logit = step.logits ? step.logits[token.id] : null;
+          const masked = step.logits
+            ? (allowed ? logit.toFixed(1) : "-∞")
+            : "—";
+          const isChosen = token.id === step.chosen;
+          const isTempting =
+            step.logits && !allowed && logit === maxRefused;
+          const classes = [];
+
+          if (isChosen) classes.push(isForced ? "is-forced" : "chosen");
+          if (isTempting) classes.push("tempting");
+
+          const maskCell = step.mask
+            ? (allowed
+                ? '<span class="allowed">autorisé</span>'
+                : '<span class="refused">refusé</span>')
+            : '<span class="faint">—</span>';
+
+          const maskedCell = step.logits && !allowed
+            ? `<span class="neg-inf">${masked}</span>`
+            : escapeHtml(masked);
+
+          const choiceBadge = isChosen
+            ? `<span class="choice-label">${isForced ? "forcé" : "choisi"}</span>`
+            : "";
+          const temptationBadge = isTempting
+            ? '<span class="tempt-label">refusé</span>'
+            : "";
+
+          return `
+            <tr class="${classes.join(" ")}">
+              <td class="faint">${token.id}</td>
+              <td class="token-text">${escapeHtml(token.text)}${choiceBadge}${temptationBadge}</td>
+              <td>${formatLogit(logit)}</td>
+              <td>${maskCell}</td>
+              <td>${maskedCell}</td>
+            </tr>
+          `;
+        }).join("");
+
+        refs.prev.disabled = currentStep === 0;
+        refs.next.disabled = currentStep === STEPS.length - 1;
+        refs.next.textContent = isComplete ? "Terminé" : "Suivant";
+        renderDots();
+      };
+
+      const stopPlayback = () => {
+        if (timer !== null) {
+          window.clearInterval(timer);
+          timer = null;
+        }
+        refs.play.textContent = "Lecture";
+      };
+
+      const startPlayback = () => {
+        if (timer !== null) {
+          stopPlayback();
+          return;
+        }
+        if (currentStep === STEPS.length - 1) {
+          currentStep = 0;
+          renderStep();
+        }
+        refs.play.textContent = "Pause";
+        timer = window.setInterval(() => {
+          if (currentStep >= STEPS.length - 1) {
+            stopPlayback();
+            return;
+          }
+          currentStep += 1;
+          renderStep();
+        }, 1900);
+      };
+
+      refs.prev.addEventListener("click", () => {
+        stopPlayback();
+        if (currentStep > 0) {
+          currentStep -= 1;
+          renderStep();
+        }
+      });
+
+      refs.next.addEventListener("click", () => {
+        stopPlayback();
+        if (currentStep < STEPS.length - 1) {
+          currentStep += 1;
+          renderStep();
+        }
+      });
+
+      refs.play.addEventListener("click", startPlayback);
+
+      refs.reset.addEventListener("click", () => {
+        stopPlayback();
+        currentStep = 0;
+        renderStep();
+      });
+
+      buildDots();
+      renderStep();
+
+      const stringValue = $("#string-value");
+      const stringMessage = $("#string-message");
+      const stringTry = $("#string-try");
+      const stringClose = $("#string-close");
+      const stringReset = $("#string-reset");
+      const content = ["a", "b", "c", "d", "e"];
+      let stringClosed = false;
+
+      const renderString = () => {
+        const slots = content.map((char) =>
+          `<span class="slot">${escapeHtml(char)}</span>`
+        ).join("");
+        const closing = stringClosed
+          ? '<span class="slot locked">"</span>'
+          : '<span class="slot empty">"</span>';
+        stringValue.innerHTML =
+          '<span class="quote">"</span>' + slots + closing;
+      };
+
+      stringTry.addEventListener("click", () => {
+        if (stringClosed) {
+          stringMessage.textContent =
+            "La chaîne est déjà fermée : la grammaire est complète.";
+          stringMessage.className = "string-message success";
+          return;
+        }
+        stringMessage.textContent =
+          "Refusé : les 5 caractères de contenu sont déjà consommés. " +
+          "Seul le guillemet fermant reste autorisé.";
+        stringMessage.className = "string-message error";
+        stringValue.classList.remove("shake");
+        void stringValue.offsetWidth;
+        stringValue.classList.add("shake");
+      });
+
+      stringClose.addEventListener("click", () => {
+        if (stringClosed) {
+          stringMessage.textContent =
+            "Déjà fermée : aucun caractère supplémentaire n'est accepté.";
+          stringMessage.className = "string-message success";
+          return;
+        }
+        stringClosed = true;
+        renderString();
+        stringMessage.textContent =
+          "Accepté : le guillemet fermant était le seul token possible. " +
+          "StringPiece est maintenant complet.";
+        stringMessage.className = "string-message success";
+      });
+
+      stringReset.addEventListener("click", () => {
+        stringClosed = false;
+        renderString();
+        stringMessage.textContent =
+          "Clique sur un bouton pour tester la transition.";
+        stringMessage.className = "string-message";
+      });
+
+      renderString();
+
+      const navLinks = $$(".toc a");
+      const sections = $$("main section[id]");
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            navLinks.forEach((link) => {
+              link.classList.toggle(
+                "active",
+                link.getAttribute("href") === `#${entry.target.id}`
+              );
+            });
+          });
+        },
+        { rootMargin: "-18% 0px -70% 0px", threshold: 0 }
+      );
+      sections.forEach((section) => observer.observe(section));
+    })();
+  </script>
+</body>
+</html>
