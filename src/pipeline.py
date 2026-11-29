@@ -160,6 +160,33 @@ class FunctionCallingPipeline(BaseModel):
                 token_ids.extend(self.backend.encode(part))
         return token_ids
 
+    def shared_name_prefix(self) -> tuple[list[int], str]:
+        """Return the tokens every function name starts with, and their text.
+
+        Each name is encoded on its own; the longest common prefix of
+        those token lists is the same whatever function the model picks,
+        so it is appended without a model call. It is cut on token
+        boundaries, never inside a token: "fn_add_numbers" and
+        "fn_greet" are 'fn' + '_add'... and 'fn' + '_g'..., so only 'fn'
+        is shared, and the model still writes '_add' as one natural
+        token. With a single function, the whole name is shared.
+
+        Returns:
+            The shared token ids and the text they spell.
+        """
+        encodings = [
+            self.backend.encode(function.name) for function in self.functions
+        ]
+        shared: list[int] = []
+        for column in zip(*encodings):
+            if any(token_id != column[0] for token_id in column):
+                break
+            shared.append(column[0])
+        texts = [self.generator.vocab.text_of(token_id) for token_id in shared]
+        if any(text is None for text in texts):
+            return [], ""
+        return shared, "".join(text for text in texts if text is not None)
+
     def select_function(self, request: str) -> tuple[FunctionDefinition, int]:
         """Generation 1: the model picks a name among the known ones.
 
@@ -174,9 +201,15 @@ class FunctionCallingPipeline(BaseModel):
         """
         prompt = build_selection_prompt(self.functions, request)
         grammar = build_selection_grammar(self.functions)
-        result = self.generator.generate(self.encode_prompt(prompt), grammar)
+        prefix_ids, prefix_text = self.shared_name_prefix()
+        after_prefix = grammar.advance_text(prefix_text)
+        if after_prefix is None:
+            raise GenerationError(f"shared prefix {prefix_text!r} refused")
+        result = self.generator.generate(
+            self.encode_prompt(prompt) + prefix_ids, after_prefix
+        )
         # The grammar ends with the closing quote: drop exactly that one.
-        name = result.text[:-1]
+        name = prefix_text + result.text[:-1]
         for function in self.functions:
             if function.name == name:
                 return function, result.model_calls

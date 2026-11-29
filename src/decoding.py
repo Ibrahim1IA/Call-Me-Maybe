@@ -221,7 +221,7 @@ class ConstrainedGenerator(BaseModel):
         model_calls = 0
 
         while not current.is_complete():
-            forced = current.forced_text()
+            forced = self.collect_forced(current)
             if forced is not None:
                 forced_ids, current = self.append_forced(forced, current)
                 token_ids.extend(forced_ids)
@@ -268,6 +268,39 @@ class ConstrainedGenerator(BaseModel):
             token_ids=token_ids,
             model_calls=model_calls,
         )
+
+    def collect_forced(self, grammar: SequenceGrammar) -> str | None:
+        """Join every forced segment that follows, up to the next choice.
+
+        '{"name":', ' ' and the opening quote are three forced pieces;
+        encoded together they give the tokenizer's natural split
+        ('":', ' "'), the one the model saw during training, at no
+        model call.
+
+        Args:
+            grammar: Current grammar state.
+
+        Returns:
+            The joined forced text, or None when the model must choose.
+
+        Raises:
+            GenerationError: The grammar refuses its own forced text.
+        """
+        parts: list[str] = []
+        current = grammar
+        forced = current.forced_text()
+        while forced is not None:
+            next_grammar = current.advance_text(forced)
+            if next_grammar is None:
+                raise GenerationError(
+                    f"grammar refused forced text {forced!r}"
+                )
+            parts.append(forced)
+            current = next_grammar
+            if current.is_complete():
+                break
+            forced = current.forced_text()
+        return "".join(parts) or None
 
     def append_forced(
         self, text: str, grammar: SequenceGrammar

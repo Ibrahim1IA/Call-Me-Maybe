@@ -161,3 +161,16 @@ def test_apply_mask_copies_and_keeps_allowed_scores() -> None:
     assert np.isneginf(masked[1])
     assert masked[2] == 3.0
     assert logits[1] == 2.0
+
+
+def test_consecutive_forced_segments_are_encoded_together(
+    tmp_path: Path,
+) -> None:
+    """A closed string, the next key: one forced run, up to a choice."""
+    generator = make_generator(tmp_path)
+    grammar = build_arguments_grammar(ALL_TYPES, SHORT_LIMITS)
+    assert generator.collect_forced(grammar) == '{"n":'
+    after_value = grammar.advance_text('{"n": 1, "i": 2, "s": "abc')
+    assert after_value is not None
+    # The string is full: closing quote and next key are forced at once.
+    assert generator.collect_forced(after_value) == '", "b":'

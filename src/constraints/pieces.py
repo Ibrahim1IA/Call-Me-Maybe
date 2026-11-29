@@ -74,10 +74,10 @@ class FixedText(Piece):
     """A segment the model has no choice about, e.g. '{"a":' or '}'.
 
     A forced segment is appended without calling the model. An unforced
-    one is still mandatory, but the model writes it: this lets a
-    separator merge with the start of the next value in a single token,
-    as the tokenizer does in natural text (': -3' is ':', ' -', '3';
-    forcing the space alone leaves the model after an isolated ' '
+    one is still mandatory, but the model writes it: this lets the
+    space after a key merge with the start of the value in a single
+    token, as the tokenizer does in natural text (': -3' is ':', ' -',
+    '3'; forcing the space alone leaves the model after an isolated ' '
     token, where it drops the minus sign).
 
     Attributes:

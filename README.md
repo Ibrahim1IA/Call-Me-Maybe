@@ -169,9 +169,9 @@ Prompts use Qwen3's chat format with thinking disabled. The selection
 context lists the catalogue (signature and description of every
 function) and ends with an opening quote, where the name grammar takes
 over. The extraction context only contains the chosen function,
-after three few-shot user/assistant turns that use **fictitious
-functions** (`fn_replace_all`, `fn_power`) found in no input file, so
-nothing depends on the provided examples (a test checks it).
+after two few-shot user/assistant turns on a **fictitious function**
+(`fn_replace`) found in no input file, so nothing depends on the
+provided examples (a test checks it).
 
 ## Design decisions
 
@@ -206,35 +206,42 @@ nothing depends on the provided examples (a test checks it).
 
 ## Performance analysis
 
-Measured on a 4-core CPU without GPU, with
-`scripts/measure_accuracy.py`:
+Measured on a 4-core CPU without GPU, model loading excluded (about
+10 s), with `scripts/measure_accuracy.py`:
 
-| Evaluation set | Prompts | Correct function | Fully correct call | Processing time |
-|---|---|---|---|---|
-| Subject prompts (`data/input`) | 11 | 11 / 11 | 10 / 11 identical, 11 / 11 equivalent | 139 s |
-| Subject + varied prompts, same functions (`tests/eval/standard_*`) | 31 | 31 / 31 | 29 / 31 identical, 31 / 31 equivalent | 349 s |
-| Unseen functions (`tests/eval/custom_*`) | 15 | 15 / 15 | 15 / 15 | 120 s |
-
-Model loading adds about 10 to 15 seconds.
+| Evaluation set | Prompts | Correct function | Identical call | Equivalent call | Time |
+|---|---|---|---|---|---|
+| Subject prompts (`data/input`) | 11 | 11 / 11 | 10 / 11 | 11 / 11 | 72 s |
+| Subject + varied prompts, same functions (`tests/eval/standard_*`) | 31 | 31 / 31 | 28 / 31 | 30 / 31 | 196 s |
+| Unseen functions (`tests/eval/custom_*`) | 15 | 15 / 15 | 14 / 15 | 14 / 15 | 72 s |
 
 - **Reliability**: 100 % of the outputs are valid JSON and match the
   schema, by construction. `tests/test_generation.py` checks it with a
   model that returns random logits: 1 000 generations, all valid.
-- **Speed**: the 11 subject prompts take 139 s (2 min 29 s with model
-  loading), about 10 model calls per prompt. An earlier version took
-  582 s, then 240 s; the mask optimizations above removed the masking
-  cost. The remaining time is the model's forward passes: the SDK has
-  no key/value cache and recomputes the whole context at each step, so
-  every token of the prompt (few-shot examples included) costs time at
-  every step.
 - **Accuracy**: the function is always right (57 / 57). "Equivalent"
-  counts regexes that differ from the expected text but give the same
-  substitution: `([aeiou])` instead of `[aeiouAEIOU]` on
-  "Programming is fun" (no uppercase vowel), `\s+` instead of `" "` on
-  "a b c". Applying every generated substitution gives the expected
-  string. The functions of `tests/eval/custom_functions.json` (integer,
-  boolean, three-string and negative-number cases) were never used to
-  tune the prompts.
+  counts regexes written differently that give the same substitution:
+  `([aeiou])` instead of `[aeiouAEIOU]` on "Programming is fun" (no
+  uppercase vowel), `\s+` instead of `" "` on "a b c". The two real
+  errors: "square root of 1e6" read as 10000, and "Write the word echo
+  5 times" giving `text = "echo 5"`. The functions of
+  `tests/eval/custom_functions.json` were never used to tune prompts.
+- **Speed**: on the 11 subject prompts, profiled on the same machine:
+
+  | Version | Time | Model | Masks | Model calls | Mean context |
+  |---|---|---|---|---|---|
+  | Previous (examples tied to the subject) | 66.7 s | 61.2 s | 5.4 s | 95 | 215 tokens |
+  | Current | 72.3 s | 70.6 s | 1.6 s | 102 | 234 tokens |
+
+  Masking is now almost free, but it was never the main cost: the
+  model is. The SDK has no key/value cache and recomputes the whole
+  context at every step, so the cost is about *calls × context length*.
+  The current version pays one extra call per parameter (the space
+  left to the model, see "Lost minus signs") and two few-shot turns;
+  it saves one call per prompt with the shared name prefix and merged
+  forced segments. A third example (a negative number) fixed both real
+  errors above but cost 16 % more time (83.9 s); it was dropped to keep
+  a margin under five minutes on slower machines (the same previous
+  version took 240 s on another computer).
 
 ## Challenges faced
 
@@ -247,19 +254,29 @@ Model loading adds about 10 to 15 seconds.
 - **The logits are longer than the vocabulary.** 151 936 logits for
   151 643 entries in `vocab.json`: the size is measured with one model
   call at startup instead of being assumed.
-- **Masking was the first bottleneck**, not the model: testing every
-  token with the grammar dominated the run. The vectorized string path,
-  the first-character index and the state cache fixed it.
+- **Measuring on the same machine.** A first comparison of run times
+  measured on two different computers suggested a large speed-up that
+  did not exist. Profiling both versions on one machine, with model
+  time and mask time separated, showed the real picture: masks went
+  from 5.4 s to 1.6 s, but the model dominates.
 - **Numbers that overflow.** `1e999` is valid JSON but becomes `inf`,
   which JSON cannot store. The exponent is limited to two digits, so it
   cannot happen.
 - **Lost minus signs.** "Add 7 and -3" gave `b = 3`. The debug trace
-  showed why: the forced segment `{"a": ` ended with a space token,
-  while the tokenizer writes `: -3` as `:`, ` -`, `3`. After an isolated
-  space token the model is in a state it rarely saw, and `3` beat `-`.
-  The space after each colon is now mandatory but left to the model, so
-  it merges with the value's first token (` -`, ` "`); every negative
-  number in the evaluation sets is now right.
+  showed why: the forced segment `, "b": ` ended with an isolated space
+  token, while the tokenizer writes `: -3` as `":`, ` -`, `3`. After an
+  isolated space the model gave 0.00 % to `-` and 98.5 % to `3`. The
+  space after each key is now mandatory but written by the model, so it
+  merges with the value's first token: ` -` gets 99.99 %. Positive
+  numbers were never affected, because the tokenizer itself writes
+  `: 7` as `":`, ` `, `7`.
+- **The same trap, twice.** Forcing ` "` before strings, to save a
+  call, made "with asterisks" come out as `"asterisk"`: with a free
+  space the model picks the single token ` "*` (96.8 %). Rule kept from
+  both bugs: never force text that stops in the middle of a natural
+  token. Forced segments that follow each other are encoded together
+  for the same reason, and the prefix shared by all function names
+  (`fn`) is forced only on a token boundary.
 - **Regular expressions from words.** The small model tends to anchor
   patterns (`^[aeiouAEIOU]$`, which matches nothing in a sentence) or
   to copy the text instead of a pattern. Rules alone in the system
@@ -268,7 +285,7 @@ Model loading adds about 10 to 15 seconds.
 
 ## Testing strategy
 
-- **Unit tests** (`pytest`, 50 tests): every piece and its bounds,
+- **Unit tests** (`pytest`, 56 tests): every piece and its bounds,
   the sequence grammar (tokens spanning two pieces, forced text), the
   input loaders (missing file, invalid JSON, invalid UTF-8, BOM, wrong
   structure, duplicate names, unsupported types), atomic writing, the

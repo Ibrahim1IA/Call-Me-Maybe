@@ -238,9 +238,9 @@ def build_arguments_grammar(
 
     Keys in schema order, JSON-escaped, with canonical spacing:
     '{"a":', ' ', value, ', "b":', ' ', value, '}'. No parameter gives
-    '{}'. The key segments are forced; the space after each colon is
-    mandatory but written by the model, merged with the first token of
-    the value (' -', ' "', ' 3'), as in naturally tokenized JSON.
+    '{}'. Keys are forced. The space after a colon is mandatory but
+    written by the model, so that it can merge with the start of the
+    value (' -', ' "', ' "*') as in naturally tokenized JSON.
 
     Args:
         function: The chosen function.
@@ -256,6 +256,10 @@ def build_arguments_grammar(
         separator = ", " if index else "{"
         key = separator + json.dumps(name, ensure_ascii=False) + ":"
         pieces.append(FixedText(text=key))
+        # The space is left to the model: the tokenizer merges it with
+        # what follows (': -3' is ':', ' -', '3'; ': "*"' is ':', ' "*',
+        # '"'). Forcing it alone leaves the model after an isolated ' '
+        # token, where it drops a minus sign or spells "asterisk".
         pieces.append(FixedText(text=" ", forced=False))
         pieces.append(build_value_piece(spec.type, limits))
     pieces.append(FixedText(text="}"))

@@ -23,17 +23,15 @@ SELECTION_SYSTEM = (
 )
 
 EXTRACTION_SYSTEM = (
-    "Extract the arguments of the given function from the request. "
-    "Answer with one JSON object with exactly the listed parameters. "
-    "Copy strings exactly as written, without their quotes. A regex "
-    "parameter gets a pattern that matches anywhere, never a "
-    "description."
+    "Write the arguments of the function as one JSON object. Copy "
+    "strings exactly, without their quotes. A regex argument is a "
+    "pattern that matches anywhere. A symbol described in words is "
+    "written as the symbol itself."
 )
 
 _REPLACE = (
-    "Function: fn_replace_all(text: string, pattern: string, "
+    "Function: fn_replace(text: string, pattern: string, "
     "replacement: string)\n"
-    "Description: Replace every match of a regex pattern.\n"
 )
 
 EXTRACTION_EXAMPLES: tuple[tuple[str, str], ...] = (
@@ -45,12 +43,6 @@ EXTRACTION_EXAMPLES: tuple[tuple[str, str], ...] = (
     (
         _REPLACE + "Request: Delete the numbers from 'a 12 b 345'",
         '{"text": "a 12 b 345", "pattern": "\\\\d+", "replacement": ""}',
-    ),
-    (
-        "Function: fn_power(base: number, exponent: number)\n"
-        "Description: Raise a number to a power.\n"
-        "Request: What is -2.5 raised to the power of 3?",
-        '{"base": -2.5, "exponent": 3}',
     ),
 )
 """Few-shot turns (user, assistant) on fictitious functions only."""

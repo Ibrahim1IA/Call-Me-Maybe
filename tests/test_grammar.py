@@ -85,18 +85,27 @@ def test_arguments_grammar_refuses_at_first_wrong_char() -> None:
 
 
 def test_forced_text_skips_a_completed_fixed_segment() -> None:
-    """The key is forced; the space after it is left to the model; once
-    written, the opening quote of the string is forced."""
+    """The key is forced, the space is left to the model (it may write
+    ' "' in one token), then the opening quote is forced."""
     grammar = build_arguments_grammar(GREET, LIMITS)
     assert grammar.forced_text() == '{"name":'
     after_key = grammar.advance_text('{"name":')
     assert after_key is not None
     assert after_key.forced_text() is None
-    assert after_key.advance_char('"') is None
+    assert after_key.advance_text(' "x') is not None
     after_space = after_key.advance_text(" ")
     assert after_space is not None
     assert after_space.forced_text() == '"'
-    assert after_key.advance_text(' "x') is not None
+
+
+def test_space_before_a_number_is_left_to_the_model() -> None:
+    """' -' must stay possible as one token: the space is not forced."""
+    grammar = build_arguments_grammar(ADD_NUMBERS, LIMITS)
+    after_key = grammar.advance_text('{"a":')
+    assert after_key is not None
+    assert after_key.forced_text() is None
+    assert after_key.advance_char("-") is None
+    assert after_key.advance_text(" -3") is not None
 
 
 def test_forced_text_does_not_close_a_number_too_early() -> None:
