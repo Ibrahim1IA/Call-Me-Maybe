@@ -1,29 +1,21 @@
-"""Exception hierarchy of the project.
-
-Exceptions must inherit from Exception: they are the only classes of the
-project that are not pydantic models.
-"""
+"""Project exception hierarchy."""
 
 
 class CallMeMaybeError(Exception):
-    """Base class of every error raised on purpose by this project."""
+    """Base exception for all expected errors in this project."""
 
 
 class InputFileError(CallMeMaybeError):
-    """An input file is missing, unreadable, invalid JSON or off-schema."""
+    """Raised when an input file is missing, unreadable, or invalid."""
 
 
 class ModelLoadError(CallMeMaybeError):
-    """The model or its vocabulary could not be loaded."""
-
-
-class GrammarError(CallMeMaybeError):
-    """A grammar cannot be built (unsupported type, invalid key, ...)."""
+    """Raised when the model or its vocabulary cannot be loaded."""
 
 
 class GenerationError(CallMeMaybeError):
-    """Constrained generation failed for one prompt."""
+    """Raised when constrained generation fails for a prompt."""
 
 
 class OutputWriteError(CallMeMaybeError):
-    """The output file could not be written."""
+    """Raised when the output JSON file cannot be written."""

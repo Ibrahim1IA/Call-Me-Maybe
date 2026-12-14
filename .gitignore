@@ -1,8 +1,12 @@
+# Python artifacts
 __pycache__/
 *.py[cod]
-.venv/
+
+# Tool caches
 .mypy_cache/
 .pytest_cache/
-*.egg-info/
-data/output/
-.DS_Store
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/

@@ -1,3 +1,2 @@
 [flake8]
-max-line-length = 79
 exclude = .git,__pycache__,.venv,.mypy_cache,.pytest_cache,llm_sdk,build,dist

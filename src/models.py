@@ -1,57 +1,92 @@
-"""Pydantic models of the input and output files."""
+"""Pydantic models for configuration, input files, and output results."""
 
-from typing import Literal, TypeAlias
+from pathlib import Path
+from typing import TypeAlias
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+import keyword
 
-from pydantic import BaseModel, ConfigDict
+DEFAULT_FUNCTIONS_PATH = Path("data/input/functions_definition.json")
+DEFAULT_INPUT_PATH = Path("data/input/function_calling_tests.json")
+DEFAULT_OUTPUT_PATH = Path("data/output/function_calls.json")
+DEFAULT_MODEL_NAME = "Qwen/Qwen3-0.6B"
 
-ParamType: TypeAlias = Literal["number", "integer", "string", "boolean"]
-"""Closed set of supported types; extend it in constraints/grammar.py."""
-
+SUPPORTED_TYPES: frozenset[str] = frozenset(
+    {"number", "integer", "string", "boolean"}
+)
 ArgValue: TypeAlias = bool | int | float | str
-"""Python value of one generated argument."""
 
 
-class ParameterSpec(BaseModel):
-    """Type declaration of one parameter, or of a return value.
-
-    Decide, then document: tolerate unknown extra keys (for instance a
-    "description") or forbid them.
-
-    Attributes:
-        type: One of the supported types; anything else fails validation.
-    """
+class Config(BaseModel):
+    """Runtime CLI configuration."""
 
     model_config = ConfigDict(frozen=True)
 
-    type: ParamType
+    functions_path: Path = DEFAULT_FUNCTIONS_PATH
+    input_path: Path = DEFAULT_INPUT_PATH
+    output_path: Path = DEFAULT_OUTPUT_PATH
+    model_name: str = DEFAULT_MODEL_NAME
+    debug: bool = False
+
+
+class ParameterSpec(BaseModel):
+    """Type declaration of one function parameter."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: str
 
 
 class FunctionDefinition(BaseModel):
-    """One callable function, as declared in the definitions file.
-
-    Attributes:
-        name: Unique function name, e.g. "fn_add_numbers".
-        description: Natural-language description shown to the model.
-        parameters: Parameters in file order. This order is the order in
-            which the arguments grammar emits the keys.
-        returns: Declared return type.
-    """
+    """One callable function from functions_definition.json."""
 
     model_config = ConfigDict(frozen=True)
 
     name: str
-    description: str
-    parameters: dict[str, ParameterSpec]
-    returns: ParameterSpec
+    description: str = ""
+    parameters: dict[str, ParameterSpec] = Field(default_factory=dict)
+    returns: ParameterSpec | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _validate_name(cls, value: str) -> str:
+        """Ensure the function name is not blank."""
+        if not value.isidentifier() or keyword.iskeyword(value):
+            raise ValueError(f"Invalid function name ({value})")
+        if not value.strip():
+            raise ValueError("function name cannot be empty or whitespace")
+        return value
+
+    @field_validator("description")
+    @classmethod
+    def _validate_description(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("description must not be empty or whitespace")
+        return value
+
+    @field_validator("parameters")
+    @classmethod
+    def _validate_parameter_names(
+        cls, value: dict[str, ParameterSpec]
+    ) -> dict[str, ParameterSpec]:
+        """Ensure every parameter key is a non-empty string."""
+        for key in value:
+            if not key.isidentifier() or keyword.iskeyword(key):
+                raise ValueError(f"Invalid parameter name ({key})")
+            if not key or not key.strip():
+                raise ValueError("parameter name cannot be empty")
+        return value
+
+    def unsupported_parameters(self) -> list[str]:
+        """Return parameter names whose type is not supported."""
+        return [
+            name
+            for name, spec in self.parameters.items()
+            if spec.type not in SUPPORTED_TYPES
+        ]
 
 
 class PromptItem(BaseModel):
-    """One entry of the prompts file.
-
-    Attributes:
-        prompt: The natural-language request, copied verbatim to the
-            output.
-    """
+    """One prompt entry from function_calling_tests.json."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -59,13 +94,7 @@ class PromptItem(BaseModel):
 
 
 class FunctionCallResult(BaseModel):
-    """One entry of the output file: exactly these three keys.
-
-    Attributes:
-        prompt: The original request, unchanged.
-        name: Name of the chosen function.
-        parameters: One typed value per declared parameter.
-    """
+    """One output entry written to function_calls.json."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

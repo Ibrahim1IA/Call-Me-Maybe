@@ -1,47 +1,77 @@
-"""Entry point.
+"""CLI entry point for call-me-maybe.
 
 Usage:
     uv run python -m src [--functions_definition FILE] [--input FILE]
                          [--output FILE] [--debug]
 """
 
+import argparse
 import sys
+from collections.abc import Sequence
+from pathlib import Path
 
-from src.errors import CallMeMaybeError
+from .errors import CallMeMaybeError
+from .models import (
+    Config,
+    DEFAULT_FUNCTIONS_PATH,
+    DEFAULT_INPUT_PATH,
+    DEFAULT_OUTPUT_PATH,
+)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Create the CLI argument parser."""
+    parser = argparse.ArgumentParser(
+        prog="python -m src",
+        description="Turn natural-language prompts into function calls.",
+    )
+    parser.add_argument(
+        "--functions_definition",
+        type=Path,
+        default=DEFAULT_FUNCTIONS_PATH,
+        help=f"function definitions file (default: {DEFAULT_FUNCTIONS_PATH})",
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=DEFAULT_INPUT_PATH,
+        help=f"prompts file (default: {DEFAULT_INPUT_PATH})",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=DEFAULT_OUTPUT_PATH,
+        help=f"results file (default: {DEFAULT_OUTPUT_PATH})",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="print each generation step and full tracebacks",
+    )
+    return parser
+
+
+def parse_config(argv: Sequence[str] | None = None) -> Config:
+    """Parse CLI arguments into a validated Config object."""
+    args = build_parser().parse_args(argv)
+    return Config(
+        functions_path=args.functions_definition,
+        input_path=args.input,
+        output_path=args.output,
+        debug=args.debug,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the whole program and return the process exit code.
-
-    Order: parse the configuration, load both input files, build the
-    pipeline (loads the model once), run it, write the results, print a
-    summary (succeeded / failed prompts).
-
-    This function is the single global safety net of the program:
-    - CallMeMaybeError: print its message, return 1;
-    - KeyboardInterrupt: print a short message, return 130;
-    - any other Exception: generic message, full traceback only in debug
-      mode, return 1.
-    No traceback may reach the user otherwise.
-
-    Args:
-        argv: Command-line arguments without the program name; None means
-            sys.argv[1:].
-
-    Returns:
-        The exit code: 0 on success.
-    """
+    """Run the pipeline and return the process exit code."""
     debug = False
     try:
-        # Imported here, inside the safety net: importing pydantic (and
-        # torch, once the pipeline exists) takes long enough for a Ctrl+C
-        # to land in it, and that must not print a raw traceback. Only
-        # src.errors, which imports nothing, stays at module level: the
-        # except clauses below need it.
-        from src.config import parse_config
-        from src.io_files import load_function_definitions, load_prompts
-        from src.io_files import write_results
-        from src.pipeline import FunctionCallingPipeline
+        from .io_files import (
+            load_function_definitions,
+            load_prompts,
+            write_results,
+        )
+        from .pipeline import FunctionCallingPipeline
 
         config = parse_config(argv)
         debug = config.debug
@@ -88,4 +118,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

@@ -1,1 +1,1 @@
-"""call me maybe: natural-language prompts to typed function calls."""
+"""Call Me Maybe: constrained function calling with a small LLM."""
